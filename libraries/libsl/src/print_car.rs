@@ -36,9 +36,10 @@ pub fn print_car(buffer: &mut [u8], format: &str, text: &str, text_display_width
         return;
     }
 
-    // Copy the format string up to the first {}
-    let mut format_iter = format.split(LABEL_MARKER);
-    let first = format_iter.next().unwrap();
+    // Copy the format string up to the {}
+    let (first, last) = format
+        .split_once(LABEL_MARKER)
+        .expect("car sprite rows contain the label placeholder");
     let mut end_pos = min(first.len(), buffer.len() - NUL_TERMINATOR_BYTES);
     buffer[0..end_pos].copy_from_slice(first.as_bytes());
 
@@ -55,11 +56,10 @@ pub fn print_car(buffer: &mut [u8], format: &str, text: &str, text_display_width
     if car_text.width() < text_display_width {
         let start_pos = end_pos;
         end_pos = start_pos + text_display_width - car_text.width();
-        buffer[start_pos..end_pos].copy_from_slice(" ".repeat(end_pos - start_pos).as_bytes());
+        buffer[start_pos..end_pos].fill(b' ');
     }
 
     // Copy the rest of the format string
-    let last = format_iter.next().unwrap();
     let start_pos = end_pos;
     end_pos = start_pos + last.len();
     buffer[start_pos..end_pos].copy_from_slice(last.as_bytes());

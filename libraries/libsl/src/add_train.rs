@@ -145,21 +145,21 @@ pub fn add_train<
     }
 
     // The car's last column is shared with the sprite in front of it, so it does not add width.
-    let car_length: i32 = (frames.car[0].len() - SPRITE_OVERLAP).try_into().unwrap();
+    let car_length = frames.car[0].len() as i32 - SPRITE_OVERLAP as i32;
     // One wheel-animation step per column, over `ANIMATIONS + 1` columns: the flying train
     // climbs one row per engine cycle so its wheels keep turning in step with the ascent.
-    let climb_columns: i32 = (ANIMATIONS + 1).try_into().unwrap();
-    let count: i32 = names.len().try_into().unwrap();
-    let engine_length: i32 = frames.engine[0][0].len().try_into().unwrap();
-    let front_length: i32 = engine_length + frames.coal[0].len() as i32;
+    let climb_columns = (ANIMATIONS + 1) as i32;
+    let engine_length = frames.engine[0][0].len() as i32;
+    let front_length = engine_length + frames.coal[0].len() as i32;
     // Rows each successive car drops below the one in front: flying tilts the train into a
     // diagonal, while a grounded train keeps every car on the engine's row.
     let fly_row_drop = if options.fly { 1 } else { 0 };
-    if x < -(front_length + (if count > 0 { count * car_length } else { 0 })) {
+    let count = names.len() as i32;
+    if x < -(front_length + count * car_length) {
         return Err(RenderError::Offscreen);
     }
 
-    let engine_height: i32 = frames.engine.len().try_into().unwrap();
+    let engine_height = frames.engine.len() as i32;
     let mut y = screen.lines / 2 - engine_height / 2;
     let mut dy = 0;
     if options.fly {
@@ -173,8 +173,8 @@ pub fn add_train<
     }
 
     for ui in 0..HEIGHT {
-        let i: i32 = ui.try_into().unwrap();
-        if (front_length + x) > 0 {
+        let i = ui as i32;
+        if front_length + x > 0 {
             mvaddstr(
                 y + i,
                 x,
@@ -193,26 +193,30 @@ pub fn add_train<
             .map_err(RenderError::Target)?;
         }
 
-        for j in 0..count {
-            let uj: usize = j.try_into().unwrap();
+        for (j, name) in names.iter().enumerate() {
+            let j = j as i32;
             let pos = (front_length + x) + (car_length * (j + 1));
             if pos < 0 {
                 continue;
-            } else if pos > (screen.columns + front_length) {
+            }
+            if pos > (screen.columns + front_length) {
                 break;
             }
 
-            let mut car_name: [u8; CAR_ROW_BUFFER_BYTES] = [0; CAR_ROW_BUFFER_BYTES];
+            let mut car_name = [0u8; CAR_ROW_BUFFER_BYTES];
             print_car(
-                car_name.as_mut(),
+                &mut car_name,
                 frames.car[ui],
-                names[uj].as_ref(),
+                name.as_ref(),
                 offsets.car_text_width,
             );
+            let car_row =
+                str::from_utf8(&car_name[..car_name.iter().position(|&b| b == 0).unwrap()])
+                    .unwrap();
             mvaddstr(
                 ((y + i) + (fly_row_drop * (j + 1))) + dy,
                 (x + engine_length - SPRITE_OVERLAP as i32) + (car_length * (j + 1)),
-                str::from_utf8(&car_name).unwrap(),
+                car_row,
                 screen,
                 target,
             )
@@ -235,8 +239,8 @@ pub fn add_train<
                 .map_err(RenderError::Target)
             })?;
 
-        for uj in 0..count {
-            let j = uj;
+        for (j, _) in names.iter().enumerate() {
+            let j = j as i32;
             let pos = (front_length + x) + (car_length * (j + 1));
             if pos < 0 {
                 continue;

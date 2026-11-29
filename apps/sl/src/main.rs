@@ -67,7 +67,7 @@ fn main() -> Result<(), Error> {
     renderer.stdout.execute(cursor::Hide)?;
 
     renderer.stdout.queue(Clear(ClearType::All))?;
-    let mut names: Vec<String> = vec![];
+    let mut names: Vec<String> = Vec::new();
 
     let size = terminal::size()?;
     let mut screen = ScreenSize::new(size.0 as i32, size.1 as i32);
@@ -153,24 +153,26 @@ fn cars_receiver(args: &CliOptions, stdin: Stdin) -> Result<Receiver<String>, Er
         let stdin_file = FileDescriptor::dup(&stdin.lock())?;
         std::thread::spawn(move || {
             let reader = BufReader::new(stdin_file);
-            reader.lines().for_each(|line| {
-                if let Ok(line) = line {
-                    sender.send(line).unwrap()
+            for line in reader.lines().map_while(Result::ok) {
+                if sender.send(line).is_err() {
+                    break;
                 }
-            });
+            }
         });
     } else if args.files {
         // Nothing to send
     } else {
+        // List the directory in the calling thread so a failure can be reported to the
+        // caller instead of panicking inside the spawned thread.
+        let entries = fs::read_dir(".")?;
         let accident = args.accident;
         std::thread::spawn(move || {
-            fs::read_dir(".").unwrap().for_each(|p| {
-                let p = p.unwrap();
-                let name = p.file_name().to_str().unwrap().to_string();
-                if accident || !name.starts_with('.') {
-                    sender.send(name).unwrap()
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if (accident || !name.starts_with('.')) && sender.send(name).is_err() {
+                    return;
                 }
-            });
+            }
         });
     };
 

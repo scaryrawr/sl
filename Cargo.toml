@@ -1,2 +1,3 @@
 [workspace]
 members = ["libraries/libsl", "apps/sl", "libraries/websl"]
+resolver = "2"

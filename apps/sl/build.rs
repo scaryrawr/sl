@@ -6,22 +6,19 @@ use clap_complete::{generate_to, Shell};
 include!("src/cli.rs");
 
 fn main() -> Result<(), Error> {
-    let completion_dir = match env::var_os("COMPLETION_DIR") {
-        None => return Ok(()),
-        Some(completion_dir) => completion_dir,
+    let Some(completion_dir) = env::var_os("COMPLETION_DIR") else {
+        return Ok(());
     };
 
     let mut cmd = CliOptions::augment_args(Command::new("sl"));
 
-    let shells = vec![
+    for shell in [
         Shell::Bash,
         Shell::Fish,
         Shell::Zsh,
         Shell::PowerShell,
         Shell::Elvish,
-    ];
-
-    for shell in shells {
+    ] {
         generate_to(shell, &mut cmd, "sl", &completion_dir)?;
     }
 
@@ -31,7 +28,7 @@ fn main() -> Result<(), Error> {
     );
 
     let man = clap_mangen::Man::new(cmd);
-    let mut buffer: Vec<u8> = Default::default();
+    let mut buffer: Vec<u8> = Vec::new();
     man.render(&mut buffer)?;
 
     let man_path = std::path::PathBuf::from(completion_dir).join("sl.1");

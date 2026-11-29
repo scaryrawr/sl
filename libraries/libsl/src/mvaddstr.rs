@@ -81,12 +81,11 @@ pub fn mvaddstr<T: RenderTarget>(
         }
     }
 
-    for _ in 0..leading_spaces {
-        target.draw_str(y, x, " ")?;
-        x += 1;
+    if leading_spaces > 0 {
+        target.draw_str(y, 0, &" ".repeat(leading_spaces as usize))?;
     }
 
-    target.draw_str(y, x, line)
+    target.draw_str(y, x + leading_spaces, line)
 }
 
 #[cfg(test)]
