@@ -204,15 +204,13 @@ pub fn add_train<
             }
 
             let mut car_name = [0u8; CAR_ROW_BUFFER_BYTES];
-            print_car(
+            let car_row_len = print_car(
                 &mut car_name,
                 frames.car[ui],
                 name.as_ref(),
                 offsets.car_text_width,
             );
-            let car_row =
-                str::from_utf8(&car_name[..car_name.iter().position(|&b| b == 0).unwrap()])
-                    .unwrap();
+            let car_row = str::from_utf8(&car_name[..car_row_len]).unwrap();
             mvaddstr(
                 ((y + i) + (fly_row_drop * (j + 1))) + dy,
                 (x + engine_length - SPRITE_OVERLAP as i32) + (car_length * (j + 1)),
@@ -290,9 +288,8 @@ mod tests {
     #[test]
     fn a_padded_label_makes_its_row_as_wide_as_the_carriage() {
         let mut buffer = [0; CAR_ROW_BUFFER_BYTES];
-        print_car(&mut buffer, SPRITE[1], "abcd", car_label_width(&SPRITE));
+        let end = print_car(&mut buffer, SPRITE[1], "abcd", car_label_width(&SPRITE));
 
-        let end = buffer.iter().position(|byte| *byte == 0).unwrap();
         assert_eq!(str::from_utf8(&buffer[..end]).unwrap(), "| abcd |");
         assert_eq!(end, SPRITE[0].len());
     }

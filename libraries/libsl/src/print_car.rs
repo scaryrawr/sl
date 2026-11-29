@@ -16,10 +16,10 @@ const NUL_TERMINATOR_BYTES: usize = 1;
 
 /// Render a passenger car row with `text` substituted into the `{}` placeholder of `format`.
 ///
-/// The resulting null-terminated string is written into `buffer`. If `text` is wider
-/// than `text_display_width` or longer than the available buffer space, graphemes are
-/// trimmed from the end until it fits. Extra padding spaces are added if the text is
-/// narrower than `text_display_width`.
+/// The rendered row is written into `buffer`, followed by a null terminator, and its byte
+/// length is returned. If `text` is wider than `text_display_width` or longer than the
+/// available buffer space, graphemes are trimmed from the end until it fits. Extra padding
+/// spaces are added if the text is narrower than `text_display_width`.
 ///
 /// # Arguments
 ///
@@ -27,13 +27,19 @@ const NUL_TERMINATOR_BYTES: usize = 1;
 /// * `format` – Car sprite row containing a single `{}` placeholder for the text.
 /// * `text` – The label to render inside the car.
 /// * `text_display_width` – Maximum display width (in character cells) for the text.
-pub fn print_car(buffer: &mut [u8], format: &str, text: &str, text_display_width: usize) {
+///
+/// # Returns
+///
+/// The byte length of the rendered row (excluding the null terminator). Embedded NUL bytes
+/// in `text` are preserved, so callers must slice `buffer[..len]` rather than scan for a
+/// terminator.
+pub fn print_car(buffer: &mut [u8], format: &str, text: &str, text_display_width: usize) -> usize {
     // No format string, just copy text
     if !format.contains(LABEL_MARKER) {
         let copy_len = min(format.len(), buffer.len() - NUL_TERMINATOR_BYTES);
         buffer[0..copy_len].copy_from_slice(format.as_bytes());
         buffer[copy_len] = 0;
-        return;
+        return copy_len;
     }
 
     // Copy the format string up to the {}
@@ -64,6 +70,7 @@ pub fn print_car(buffer: &mut [u8], format: &str, text: &str, text_display_width
     end_pos = start_pos + last.len();
     buffer[start_pos..end_pos].copy_from_slice(last.as_bytes());
     buffer[end_pos] = 0;
+    end_pos
 }
 
 /// Truncate `text` so that it fits within both `buffer_len` (byte length) and `text_display_width` (character cells).
@@ -93,4 +100,24 @@ fn car_text(buffer_len: usize, text_display_width: usize, text: &str) -> &str {
     }
 
     working_text
+}
+
+#[cfg(test)]
+mod tests {
+    use core::str;
+
+    use super::print_car;
+
+    #[test]
+    fn preserves_embedded_nul_bytes_in_the_label() {
+        let mut buffer = [0u8; 64];
+        let len = print_car(&mut buffer, "| {} |", "foo\0bar", 12);
+        let row = str::from_utf8(&buffer[..len]).unwrap();
+
+        assert!(
+            row.contains("foo\0bar"),
+            "label lost its embedded NUL: {row:?}"
+        );
+        assert!(row.ends_with('|'), "suffix was truncated: {row:?}");
+    }
 }

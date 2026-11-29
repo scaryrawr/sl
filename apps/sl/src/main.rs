@@ -153,9 +153,17 @@ fn cars_receiver(args: &CliOptions, stdin: Stdin) -> Result<Receiver<String>, Er
         let stdin_file = FileDescriptor::dup(&stdin.lock())?;
         std::thread::spawn(move || {
             let reader = BufReader::new(stdin_file);
-            for line in reader.lines().map_while(Result::ok) {
-                if sender.send(line).is_err() {
-                    break;
+            for line in reader.lines() {
+                match line {
+                    Ok(line) => {
+                        if sender.send(line).is_err() {
+                            return;
+                        }
+                    }
+                    // A line that is not valid UTF-8 must not end the input; skip it.
+                    Err(e) if e.kind() == std::io::ErrorKind::InvalidData => continue,
+                    // Other I/O errors stop the input to avoid polling a failed reader.
+                    Err(_) => break,
                 }
             }
         });
