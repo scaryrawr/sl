@@ -43,8 +43,8 @@ pub fn add_man<T: RenderTarget>(
     screen: ScreenSize,
     target: &mut T,
 ) -> Result<(), T::Error> {
+    let frame = (x.abs() / FRAME_TOGGLE_INTERVAL % FRAMES as i32) as usize;
     for (i, row) in MAN_FRAMES.iter().enumerate() {
-        let frame = (x.abs() / FRAME_TOGGLE_INTERVAL % FRAMES as i32) as usize;
         mvaddstr(y + i as i32, x, row[frame], screen, target)?;
     }
 

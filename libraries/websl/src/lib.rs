@@ -22,8 +22,8 @@ impl Display {
     /// * `cols` - The number of columns in the display representation.
     /// * `lines` - The number of lines in the display.
     /// * `add_str` - A JavaScript function to add a string to the display.
-    pub fn new(cols: i32, lines: i32, add_str: Function) -> Display {
-        Display {
+    pub fn new(cols: i32, lines: i32, add_str: Function) -> Self {
+        Self {
             cols,
             lines,
             add_str,
@@ -79,6 +79,7 @@ impl Train {
             TrainStyle::D51 => create_d51,
             TrainStyle::C51 => create_c51,
             TrainStyle::Logo => create_logo,
+            // wasm-bindgen rejects unknown styles by adding an internal variant.
             _ => return Err(JsError::new("Unknown train style")),
         };
         Ok(Self {
