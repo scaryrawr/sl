@@ -14,7 +14,7 @@ elif ! sl_version=$("$repo_root/target/release/sl" -V 2>/dev/null); then
 else
   report "sl binary present ($sl_version)" ok
 fi
-for tool in asciinema script python3 bun; do
+for tool in asciinema python3 bun uv; do
   command -v "$tool" >/dev/null && report "$tool installed" ok || report "$tool missing" fail
 done
 [ -d "$repo_root/apps/page/lib" ] && report "web page built (apps/page/lib)" ok \
