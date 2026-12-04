@@ -1,15 +1,17 @@
 {
   "name": "sl (Fedora)",
-  "build": {
-    "dockerfile": "Dockerfile"
-  },
+  "image": "fedora:latest",
   "features": {
     "ghcr.io/devcontainers/features/common-utils:2": {
       "username": "vscode"
     },
     "ghcr.io/devcontainers/features/rust:1": {},
-    "ghcr.io/devcontainers/features/node:1": {},
-    "ghcr.io/scaryrawr/dev-feats/bun:1": {},
+    "ghcr.io/devcontainers/features/node:2": {
+      "pnpmVersion": "none"
+    },
+    "ghcr.io/scaryrawr/dev-feats/bun:1": {
+      "version": "1.4.4"
+    },
     "ghcr.io/scaryrawr/dev-feats/zig:1": {
       "version": "0.16.0"
     }
