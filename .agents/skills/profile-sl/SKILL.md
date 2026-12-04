@@ -101,7 +101,9 @@ recorder and profiler overhead are inside it.
 The macOS/default `samply` engine keeps `command.txt`, `samply-profile.json`, `ptyout.bin` (raw terminal bytes proving
 the frames rendered), `collapsed-symbolized.txt`, `flamegraph.svg`, `flamegraph-running.svg` (the pacing-wait branch
 removed), and `summary.txt` together. It records the binary under `scripts/samply-pty.py` instead of inside
-`asciinema rec`, then symbolizes and summarizes with `scripts/analyze-samply.py`. Do not profile `sl` through
+`asciinema rec`, then symbolizes and summarizes with `scripts/analyze-samply.py`. On Linux the recorder enables samply
+presymbolication (it probes for `--presymbolicate` / `--unstable-presymbolicate` per installed version) and the analyzer
+reads the resulting `.syms.json` sidecar; without it, Linux captures stay address-only. Do not profile `sl` through
 `asciinema rec` directly: samply only samples the process it spawns, so `samply record asciinema rec -c '...'` profiles
 the recorder, not `sl`. The `flamegraph` engine (`flamegraph-rs/flamegraph`, `perf` on Linux) keeps `command.txt`,
 `run.sl` (the exact command driven), `sl.cast`, and `flamegraph.svg` together; on macOS its `xctrace` export has been
@@ -149,33 +151,37 @@ python3 .agents/skills/profile-sl/scripts/analyze-samply.py \
   --binary target/release/sl --svg --running-svg
 ```
 
-`analyze-samply.py` resolves macOS raw-address frames with `atos` plus a legacy-mangling decoder (Linux samply profiles
-are usually pre-symbolicated), prints self/total tables for all threads plus a running-only view that excludes the
-deliberate `crossterm::event::poll` pacing wait (`--exclude-running` overrides the substring), writes
-`collapsed-symbolized.txt`, and renders `flamegraph.svg` with `--svg` (`--running-svg` adds `flamegraph-running.svg`
-with the pacing branch removed). `atos` labels an address with the nearest preceding symbol, so syscalls and stripped
-third-party frames inside the binary can be mislabeled; report those as approximate. Samply samples wall time, so the
-pacing wait shows up as its own branch; read hotspots from the running-only view. Observed mislabeled signatures in the
-D51 profile; symbol adjacency shifts between builds, so re-verify by parent frame before reusing a signature, and never
-report these as hotspots:
+`analyze-samply.py` resolves the profiled binary's raw-address frames with `atos` plus a legacy-mangling decoder, falls
+back to a samply presymbolication sidecar (`.syms.json`) when one is present, labels every other library's hex frames
+`library!0xoffset` so offsets from different libraries cannot alias, and applies each sample row's `weight` — samply
+coalesces identical stacks, so the row count is not the sample count. It prints self/total tables for all threads plus a
+running-only view that excludes the deliberate `crossterm::event::poll` pacing wait (`--exclude-running` overrides the
+substring), writes `collapsed-symbolized.txt`, and renders `flamegraph.svg` with `--svg` (`--running-svg` adds
+`flamegraph-running.svg` with the pacing branch removed). `atos` labels an address with the nearest preceding symbol, so
+frames between symbols inside the binary can be mislabeled; report those as approximate. Samply samples wall time, so
+the pacing wait shows up as its own branch; read hotspots from the running-only view.
 
-- `clap_builder::parser::parser` at the root of every stack is the process entry, not clap argument parsing; clap runs
-  once before the loop.
-- A `clap_builder::parser::matches::arg_matches` leaf under `crossterm::event::poll` through `poll_impl` is the blocking
-  poll syscall, i.e. the pacing wait.
-- A `std::sync::mpmc::zero` leaf under `Write::flush`/`bufwriter` is the `write` syscall; the real
-  `names_receiver.try_recv()` shows up as `std::sync::mpmc::list` under `sl::main`.
+Samply stores native offsets relative to their owning library, and the analyzer resolves only the profiled binary's
+frames. An earlier version of this skill resolved every hex frame against `sl` and mislabeled system frames; the old
+"mislabeled signatures" (`clap_builder::parser::parser` at the root of every stack, a `...::arg_matches` leaf under
+`crossterm::event::poll`, `std::sync::mpmc::zero` under `Write::flush`) were that bug, not atos artifacts. In current
+D51 profiles the stack root is dyld's entry stub (`dyld!0x...`), the pacing-wait leaf under `poll_impl` is the blocking
+poll syscall, and the syscall leaf under `Write::flush`/`bufwriter` is `write` — both as `libsystem_kernel.dylib!0x...`.
+Offset values shift between builds and OS versions, so re-verify by parent frame before reusing a signature; attribute a
+`library!0x...` leaf by its parent frame (a leaf under `Write::flush` is a terminal write), never as a named function.
+The names channel's `try_recv` still shows up as `std::sync::mpmc::list` under `sl::main`.
 
 Interpret the profile against the source:
 
 - `main.rs` deliberately spends about 40 ms waiting in `crossterm::event::poll`. Samply samples wall time, so the sleep
-  shows up as a large `poll` branch (about 84% of a D51 traversal profile); read hotspots from the analyzer's
-  running-only view or exclude the branch. A slow traversal wall clock can therefore be pacing or I/O, not excessive
-  renderer CPU. Use CPU time and an off-CPU/timeline view for that question.
-- Check capture density before trusting percentages: divide the printed `samples` by the expected run duration (the
-  number of frames times 40 ms, or the command's own runtime). A requested 1000 Hz has produced ~60 Hz effective (815
-  samples across a 339-frame D51 run); with only ~130 running-only samples the running tables are directional. State the
-  effective rate in the report and rerun before deciding on anything that needs precision. Counting `CSI ?2026h`
+  shows up as a large `poll` branch (about 99% of weighted samples in a D51 traversal profile); read hotspots from the
+  analyzer's running-only view or exclude the branch. A slow traversal wall clock can therefore be pacing or I/O, not
+  excessive renderer CPU. Use CPU time and an off-CPU/timeline view for that question.
+- Check capture density before trusting percentages: divide the printed `samples` — the sum of row weights, because
+  samply coalesces identical stacks — by the expected run duration (the number of frames times 40 ms, or the command's
+  own runtime). A 339-frame D51 run collected 15181 weighted samples against a requested 1000 Hz (~1100 Hz effective);
+  its running-only view held only 153 weighted samples, so the running tables are directional. State the effective rate
+  in the report and rerun before deciding on anything that needs precision. Counting `CSI ?2026h`
   (BeginSynchronizedUpdate) occurrences in `ptyout.bin` doubles as a frame-count and correctness guard.
 - `TerminalRenderer::draw_str` queues cursor movement plus bytes; `stdout.flush()` is the terminal I/O boundary. Do not
   optimize sprite computation while the wide frame is actually flush time.

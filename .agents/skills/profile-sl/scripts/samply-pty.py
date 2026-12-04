@@ -20,6 +20,7 @@ macOS and Linux are supported. Example:
 import argparse
 import fcntl
 import os
+import platform
 import pty
 import shutil
 import struct
@@ -37,6 +38,9 @@ def parse_args(argv):
     ap.add_argument("--rows", type=int, default=24)
     ap.add_argument("--stdin", help="file to feed the target's stdin (for example a cars fixture)")
     ap.add_argument("--rate", type=int, default=1000, help="sampling rate in Hz (default 1000)")
+    # argparse must see -h/--help before the manual "--" split claims them.
+    if "-h" in argv or "--help" in argv:
+        ap.parse_args(argv)
     # Split on "--" manually: argparse REMAINDER and "--" interact badly.
     if "--" in argv:
         idx = argv.index("--")
@@ -81,9 +85,26 @@ def main(argv):
         os.setsid()
         fcntl.ioctl(1, termios.TIOCSCTTY, 0)
 
+    cmd = [samply, "record", "--save-only", "--rate", str(args.rate), "-o", args.profile]
+    if platform.system() == "Linux":
+        # Raw-address Linux captures are unidentifiable: the analyzer's atos
+        # path is macOS-only. Newer samply embeds symbols via
+        # --presymbolicate; older builds write a .syms.json sidecar with
+        # --unstable-presymbolicate, which analyze-samply.py reads.
+        samply_help = subprocess.run([samply, "record", "--help"],
+                                     capture_output=True, text=True).stdout
+        for flag in ("--presymbolicate", "--unstable-presymbolicate"):
+            if flag in samply_help:
+                cmd.append(flag)
+                print(f"note: Linux capture with {flag}", file=sys.stderr)
+                break
+        else:
+            print("warning: this samply has no presymbolication flag;"
+                  " the Linux capture may be address-only", file=sys.stderr)
+    cmd += ["--"] + args.cmd
+
     proc = subprocess.Popen(
-        [samply, "record", "--save-only", "--rate", str(args.rate),
-         "-o", args.profile, "--"] + args.cmd,
+        cmd,
         stdin=stdin_file, stdout=slave, stderr=slave, env=env, preexec_fn=prep,
     )
     os.close(slave)

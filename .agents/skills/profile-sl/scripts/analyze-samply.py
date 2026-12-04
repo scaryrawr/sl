@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
 """Symbolize, summarize, and render a samply profile recorded by this skill.
 
-Samply saves raw addresses on macOS; on Linux the profile is usually already
-symbolicated. This script:
+Samply saves native frames as raw offsets relative to their owning library.
+This script:
 
 - resolves hex-address frames of the profiled binary with `atos` (macOS),
-  demangling legacy Rust mangling,
+  demangling legacy Rust mangling, and falls back to a samply
+  `--unstable-presymbolicate` `.syms.json` sidecar when one is present; hex
+  frames of every other library keep a `library!0xoffset` label so offsets
+  from different libraries cannot alias into one entry,
+- applies each sample row's `weight` (samply coalesces identical stacks, so
+  the row count is not the sample count),
 - prints self/total tables over all threads and over a "running" subset that
   excludes a pacing-wait branch (default: crossterm::event::poll, the ~40 ms
   deliberate sleep in apps/sl/src/main.rs),
@@ -148,56 +153,172 @@ def demangle_legacy(sym):
     return text, loc
 
 
-def build_resolver(profile, binary):
-    """Return (offset_hex -> label) for hex-named frames of the main binary."""
-    dmap = {}
-    if not binary or not os.path.exists(binary):
-        return dmap
-    offsets = set()
-    for thread in profile.get("threads", []):
-        strings = thread["stringArray"]
-        for name in thread["funcTable"]["name"]:
-            s = strings[name]
-            if HEX_RE.fullmatch(s):
-                offsets.add(int(s, 16))
-    if not offsets:
-        return dmap  # already symbolicated (e.g. Linux samply profiles)
-    if not shutil.which("atos"):
-        print("warning: atos not found; hex frames stay as raw addresses", file=sys.stderr)
-        return dmap
-    vmaddr = text_segment_vmaddr(binary)
-    if vmaddr is None:
+def thread_lib_map(thread, libs):
+    """Map a thread's resource index to its entry in the profile-level libs."""
+    rt = thread.get("resourceTable")
+    if not rt:
+        return {}
+    lib_col = rt.get("lib") or []
+    count = rt.get("length", len(lib_col))
+    out = {}
+    for r in range(count):
+        lib_i = lib_col[r] if r < len(lib_col) else None
+        out[r] = libs[lib_i] if isinstance(lib_i, int) and 0 <= lib_i < len(libs) else None
+    return out
+
+
+def is_target_lib(lib_entry, binary):
+    """True when a libs entry names the supplied --binary."""
+    if not lib_entry or not binary:
+        return False
+    real = os.path.realpath(binary)
+    for key in ("path", "debugPath"):
+        v = lib_entry.get(key)
+        if v and os.path.realpath(v) == real:
+            return True
+    name = os.path.basename(binary)
+    for key in ("path", "debugPath", "name", "debugName"):
+        v = lib_entry.get(key)
+        if v and os.path.basename(v) == name:
+            return True
+    return False
+
+
+def load_syms_sidecar(path):
+    """Load a samply --unstable-presymbolicate sidecar as best-effort symbols.
+
+    Returns {CODE_ID: [(rva, size, symbol, "file:line"), ...]}. The sidecar
+    format is explicitly unstable; a missing or unparsable file yields {}."""
+    try:
+        with open(path) as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    st = d.get("string_table") or []
+
+    def s(i):
+        return st[i] if isinstance(i, int) and 0 <= i < len(st) else None
+
+    out = {}
+    for lib in d.get("data") or []:
+        cid = (lib.get("code_id") or "").upper()
+        spans = []
+        for e in lib.get("symbol_table") or []:
+            sym = s(e.get("symbol"))
+            if not sym or sym == "UNKNOWN":
+                continue
+            loc = ""
+            frames = e.get("frames") or []
+            if frames and isinstance(frames[0], dict):
+                fr = frames[0]
+                ffile, line = s(fr.get("file")), fr.get("line")
+                if ffile:
+                    loc = f"{ffile}:{line}" if line else ffile
+            spans.append((e.get("rva") or 0, e.get("size") or 0, sym, loc))
+        if cid:
+            out[cid] = spans
+    return out
+
+
+def sidecar_lookup(syms, lib_entry, offset):
+    """The sidecar symbol containing offset in lib_entry, or None."""
+    if not syms or not lib_entry:
+        return None
+    cid = (lib_entry.get("codeId") or "").upper()
+    for rva, size, sym, loc in syms.get(cid, ()):
+        if rva <= offset and (size <= 0 or offset < rva + size):
+            return f"{sym}  [{loc}]" if loc else sym
+    return None
+
+
+def build_resolver(profile, binary, syms=None):
+    """Return one {func_index: label} dict per thread for hex-named frames.
+
+    Samply stores native offsets relative to their owning library, so only
+    the supplied binary's frames resolve against it (atos first, then an
+    optional presymbolication sidecar). Every other library's hex frames keep
+    a `library!0xoffset` label: resolving them against the binary would
+    attach unrelated symbols, and equal offsets from different libraries
+    would alias into one resolver entry. Hex frames with no resource
+    information fall back to resolving against the binary (legacy profiles)."""
+    libs = profile.get("libs") or []
+    have_binary = bool(binary) and os.path.exists(binary)
+    if binary and not have_binary:
+        print(f"warning: --binary {binary} does not exist; hex frames stay unresolved",
+              file=sys.stderr)
+    use_atos = have_binary and bool(shutil.which("atos"))
+    vmaddr = text_segment_vmaddr(binary) if use_atos else None
+    if use_atos and vmaddr is None:
         print(f"warning: cannot read the __TEXT vmaddr from {binary} (otool failed);"
-              " hex frames stay as raw addresses", file=sys.stderr)
-        return dmap
-    resolved = atos_symbols(binary, sorted(a + vmaddr for a in offsets))
-    for addr, sym in resolved.items():
-        offset = "0x%x" % (addr - vmaddr)
-        name, loc = demangle_legacy(sym)
-        dmap[offset] = f"{name}  [{loc}]" if loc else name
-    return dmap
+              " hex frames stay unresolved", file=sys.stderr)
+        use_atos = False
+
+    per_thread = []
+    pending = []  # (thread_pos, func_index, offset, lib_entry, raw_name)
+    for thread in profile.get("threads", []):
+        labels = {}
+        strings = thread.get("stringArray", [])
+        ft = thread.get("funcTable") or {}
+        names = ft.get("name") or []
+        res = ft.get("resource")
+        lib_map = thread_lib_map(thread, libs)
+        for f_i in range(len(names)):
+            raw = strings[names[f_i]]
+            if not HEX_RE.fullmatch(raw):
+                continue
+            lib = None
+            if res is not None and lib_map:
+                lib = lib_map.get(res[f_i])
+                if not is_target_lib(lib, binary):
+                    labels[f_i] = f"{(lib or {}).get('name') or '?'}!{raw}"
+                    continue
+            elif not have_binary:
+                labels[f_i] = raw  # nowhere to resolve against
+                continue
+            pending.append((len(per_thread), f_i, int(raw, 16), lib, raw))
+        per_thread.append(labels)
+
+    if pending and not use_atos and not syms:
+        print("warning: atos unavailable and no sidecar; raw frames keep"
+              " library!offset labels", file=sys.stderr)
+    if pending and use_atos:
+        resolved = atos_symbols(binary, sorted({off + vmaddr for _, _, off, _, _ in pending}))
+        for tp, f_i, off, lib, raw in pending:
+            sym = resolved.get(off + vmaddr)
+            if sym:
+                name, loc = demangle_legacy(sym)
+                per_thread[tp][f_i] = f"{name}  [{loc}]" if loc else name
+    for tp, f_i, off, lib, raw in pending:
+        if f_i in per_thread[tp]:
+            continue
+        hit = sidecar_lookup(syms, lib, off) if lib else None
+        if hit:
+            per_thread[tp][f_i] = hit
+        elif lib:
+            per_thread[tp][f_i] = f"{lib.get('name') or '?'}!{raw}"
+        else:
+            per_thread[tp][f_i] = raw
+    return per_thread
 
 
 # ---------- aggregation ----------
 
-def thread_chains(thread, resolver):
+def thread_chains(thread, labels):
+    """Return a stack-index -> frame-label-chain function for one thread."""
     strings = thread["stringArray"]
     funcs = thread["funcTable"]
     frames = thread["frameTable"]
     stacks = thread["stackTable"]
 
-    def label(name):
-        if name in resolver:
-            return resolver[name]
-        return name
-
-    def fname(stack_idx):
-        return strings[funcs["name"][frames["func"][stacks["frame"][stack_idx]]]]
+    def frame_label(func_idx):
+        if func_idx in labels:
+            return labels[func_idx]
+        return strings[funcs["name"][func_idx]]
 
     def chain(stack_idx):
         out = []
         while stack_idx is not None and stack_idx >= 0:
-            out.append(label(fname(stack_idx)))
+            out.append(frame_label(frames["func"][stacks["frame"][stack_idx]]))
             stack_idx = stacks["prefix"][stack_idx]
         out.reverse()
         return out
@@ -208,19 +329,22 @@ def thread_chains(thread, resolver):
 def aggregate(profile, resolver):
     self_t, total_t, collapsed = {}, {}, {}
     n = 0
-    for thread in profile.get("threads", []):
+    for ti, thread in enumerate(profile.get("threads", [])):
         samples = thread.get("samples") or {}
-        chain = thread_chains(thread, resolver)
+        labels = resolver[ti] if ti < len(resolver) else {}
+        chain = thread_chains(thread, labels)
+        weights = samples.get("weight") or []
         for i in range(samples.get("length", 0)):
+            w = weights[i] if i < len(weights) else 1  # absent weight column: 1
             c = chain(samples["stack"][i])
             if not c:
                 continue
-            n += 1
-            self_t[c[-1]] = self_t.get(c[-1], 0) + 1
+            n += w
+            self_t[c[-1]] = self_t.get(c[-1], 0) + w
             for f in sorted(set(c)):  # sorted: stable table order across runs
-                total_t[f] = total_t.get(f, 0) + 1
+                total_t[f] = total_t.get(f, 0) + w
             key = ";".join(c)
-            collapsed[key] = collapsed.get(key, 0) + 1
+            collapsed[key] = collapsed.get(key, 0) + w
     return n, self_t, total_t, collapsed
 
 
@@ -303,6 +427,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--profile", required=True)
     ap.add_argument("--binary", help="profiled binary for macOS symbolication (e.g. target/release/sl)")
+    ap.add_argument("--syms", help="samply presymbolication sidecar (.syms.json);"
+                                   " default: <profile without .json>.syms.json when present")
     ap.add_argument("--svg", action="store_true", help="write flamegraph.svg next to the collapsed file")
     ap.add_argument("--running-svg", action="store_true",
                     help="with --svg, also write flamegraph-running.svg with the "
@@ -317,7 +443,21 @@ def main():
     with opener(args.profile, "rt") as f:
         profile = json.load(f)
 
-    resolver = build_resolver(profile, args.binary)
+    syms = {}
+    syms_path = args.syms
+    if not syms_path and args.profile.endswith(".json"):
+        candidate = args.profile[: -len(".json")] + ".syms.json"
+        if os.path.exists(candidate):
+            syms_path = candidate
+    if syms_path:
+        syms = load_syms_sidecar(syms_path)
+        if syms:
+            print(f"loaded presymbolication sidecar {syms_path} ({len(syms)} libraries)",
+                  file=sys.stderr)
+        else:
+            print(f"warning: {syms_path} has no usable symbol tables", file=sys.stderr)
+
+    resolver = build_resolver(profile, args.binary, syms)
     n, self_t, total_t, collapsed = aggregate(profile, resolver)
     if n == 0:
         print("error: profile has no samples", file=sys.stderr)
