@@ -38,9 +38,12 @@ def parse_args(argv):
     ap.add_argument("--rows", type=int, default=24)
     ap.add_argument("--stdin", help="file to feed the target's stdin (for example a cars fixture)")
     ap.add_argument("--rate", type=int, default=1000, help="sampling rate in Hz (default 1000)")
-    # argparse must see -h/--help before the manual "--" split claims them.
-    if "-h" in argv or "--help" in argv:
-        ap.parse_args(argv)
+    # argparse must see -h/--help before the manual "--" split claims them,
+    # but only when they belong to this script; a help flag after "--" is the
+    # target command's and must be forwarded to it.
+    sep = argv.index("--") if "--" in argv else len(argv)
+    if "-h" in argv[:sep] or "--help" in argv[:sep]:
+        ap.parse_args(argv[:sep])
     # Split on "--" manually: argparse REMAINDER and "--" interact badly.
     if "--" in argv:
         idx = argv.index("--")
