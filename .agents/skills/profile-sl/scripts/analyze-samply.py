@@ -187,8 +187,10 @@ def is_target_lib(lib_entry, binary):
 def load_syms_sidecar(path):
     """Load a samply --unstable-presymbolicate sidecar as best-effort symbols.
 
-    Returns {CODE_ID: [(rva, size, symbol, "file:line"), ...]}. The sidecar
-    format is explicitly unstable; a missing or unparsable file yields {}."""
+    Returns {CODE_ID: {rva: (symbol, "file:line")}} built from the recorded
+    address-to-symbol mapping (`known_addresses`: (rva, symbol_table index)
+    pairs, one per address samply resolved). The sidecar format is explicitly
+    unstable; a missing or unparsable file yields {}."""
     try:
         with open(path) as f:
             d = json.load(f)
@@ -202,33 +204,45 @@ def load_syms_sidecar(path):
     out = {}
     for lib in d.get("data") or []:
         cid = (lib.get("code_id") or "").upper()
-        spans = []
-        for e in lib.get("symbol_table") or []:
-            sym = s(e.get("symbol"))
+        table = lib.get("symbol_table") or []
+        by_addr = {}
+        for ka in lib.get("known_addresses") or []:
+            if not isinstance(ka, list) or len(ka) != 2:
+                continue
+            rva, sym_i = ka
+            if not isinstance(sym_i, int) or not 0 <= sym_i < len(table):
+                continue
+            entry = table[sym_i]
+            sym = s(entry.get("symbol"))
             if not sym or sym == "UNKNOWN":
                 continue
             loc = ""
-            frames = e.get("frames") or []
+            frames = entry.get("frames") or []
             if frames and isinstance(frames[0], dict):
                 fr = frames[0]
                 ffile, line = s(fr.get("file")), fr.get("line")
                 if ffile:
                     loc = f"{ffile}:{line}" if line else ffile
-            spans.append((e.get("rva") or 0, e.get("size") or 0, sym, loc))
-        if cid:
-            out[cid] = spans
+            by_addr[rva] = (sym, loc)
+        if cid and by_addr:
+            out[cid] = by_addr
     return out
 
 
 def sidecar_lookup(syms, lib_entry, offset):
-    """The sidecar symbol containing offset in lib_entry, or None."""
+    """The sidecar's recorded symbol for an exact address, or None.
+
+    Samply records one known_addresses entry per resolved address and looks
+    them up exactly; inferring ranges from the optional symbol `size` would
+    attribute addresses of other functions to size-less symbols."""
     if not syms or not lib_entry:
         return None
     cid = (lib_entry.get("codeId") or "").upper()
-    for rva, size, sym, loc in syms.get(cid, ()):
-        if rva <= offset and (size <= 0 or offset < rva + size):
-            return f"{sym}  [{loc}]" if loc else sym
-    return None
+    hit = syms.get(cid, {}).get(offset)
+    if not hit:
+        return None
+    sym, loc = hit
+    return f"{sym}  [{loc}]" if loc else sym
 
 
 def build_resolver(profile, binary, syms=None):
