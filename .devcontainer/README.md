@@ -1,46 +1,34 @@
 # Development Container Configurations
 
-This repository provides multiple devcontainer configurations to support different development environments.
+This repository provides a default Ubuntu development container and a Fedora container used for RPM builds.
 
 ## Available Configurations
 
-### Fedora (Default)
+### Ubuntu (Default)
 
-- **Location**: `.devcontainer/fedora/`
-- **Base Image**: `fedora:latest`
-- **Features**:
-  - Common Utils (with vscode user)
-  - Rust
-  - Node.js
-  - Zig
-  - Bun
-- **Additional Packages**: dnf-plugins-core, cargo, C development tools, RPM development tools, rpkg, gh
-
-### Ubuntu
-
-- **Location**: `.devcontainer/ubuntu/`
+- **Configuration**: `.devcontainer/devcontainer.json`
 - **Base Image**: `mcr.microsoft.com/devcontainers/base:noble`
-- **Features**:
-  - Common Utils (with vscode user)
-  - Rust
-  - Node.js
+- **Features**: Common Utils, Rust, Node.js, GitHub CLI, Bun, Rex, and Zig
+- **Setup**: `.devcontainer/onCreateCommand.sh` selects stable Rust and runs `bun run setup`
+
+### Fedora (RPM Builds)
+
+- **Configuration**: `.devcontainer/fedora/devcontainer.json`
+- **Base Image**: `fedora:latest`
+- **Features**: Common Utils (with vscode user), Rust, Node.js, Zig, and Bun
+- **Additional Packages**: dnf-plugins-core, cargo, C development tools, RPM development tools, rpkg, gh
+- **CI**: `.github/workflows/fedora-build.yml` uses this configuration to build the RPM with `rpkg` and smoke-test the
+  packaged binary
 
 ## Usage
 
-When opening this repository in VS Code with the Dev Containers extension:
-
-1. VS Code will detect multiple devcontainer configurations
-2. You'll be prompted to select which configuration to use
-3. Choose either "Fedora" or "Ubuntu" based on your preference
-
-Alternatively, you can specify the configuration in your VS Code settings or when running the "Dev Containers: Reopen in
-Container" command.
+Use **Dev Containers: Reopen in Container** in VS Code for the default Ubuntu environment. For RPM packaging work,
+select the Fedora configuration.
 
 ## VSCode Extensions
 
 Both configurations include the following VS Code extensions:
 
-- C/C++ Extension Pack
 - GitHub Actions
 - Rust Analyzer
 - Dependi
