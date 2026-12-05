@@ -56,8 +56,8 @@ Teardown: CLI runs self-terminate; `web-verify.mjs` kills only the server it sta
 .agents/skills/verify-sl/scripts/doctor.sh
 ```
 
-Read-only: binary present and `-V`-able, asciinema/script/python3/bun installed, page + wasm built, chromium complete,
-and whether port 4173 is already answered by someone else's server. Run it first whenever a drive misbehaves.
+Read-only: binary present and `-V`-able, asciinema/python3/bun/uv installed, page + wasm built, chromium complete, and
+whether port 4173 is already answered by someone else's server. Run it first whenever a drive misbehaves.
 
 ## Drive
 
@@ -109,7 +109,9 @@ comparison fail; omitting `Train.reset()` on restart makes the logo-cycle compar
 ## Evidence
 
 Everything lands in `.agents/skills/verify-sl/evidence/<timestamp>-<scenario>/` (git-ignored; goldens in `goldens/` ARE
-committed):
+committed). When the skill tree is mounted read-only, as agent sandboxes often do, `record-cast.sh` and `web-verify.mjs`
+fall back to the git-ignored `target/verify-evidence/` and print where they wrote; set `SL_VERIFY_EVIDENCE` to override.
+Both print the evidence directory they actually used on success:
 
 - CLI: `sl.cast` (full recording), `run.sl` (exact command driven)
 - Web: `frames.json` (sampled grids, nbsp normalized to spaces), `terminal-step*.png` screenshots
@@ -175,6 +177,10 @@ run by hand when `bun` is not on PATH.
 - The wasm deprecation warning ("pass a single object instead") in console is noise, not failure.
 - `bunx playwright install` hangs during extraction on this machine (see Launch for the ditto workaround); stale
   `~/Library/Caches/ms-playwright/__dirlock` blocks retries - remove it after killing a stuck install.
+- **Agent sandboxes can block `sl` itself**: where terminal/process control is restricted, `sl` exits immediately with
+  `Error: Io(Os { code: 1, kind: PermissionDenied, message: "Operation not permitted" })` and a recorder "succeeds" with
+  a ~0.5s cast. `record-cast.sh` fails on a non-zero recorded exit code and prints the output tail; run CLI drives (and
+  profile-sl sampling) outside the sandbox.
 
 ## Helpers
 

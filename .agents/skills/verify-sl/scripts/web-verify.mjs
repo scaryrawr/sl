@@ -67,9 +67,28 @@ if (!config) {
 }
 
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-const evidenceDir = join(skillDir, 'evidence', `${stamp}-web-${scenario}`);
+const evidenceRoot = process.env.SL_VERIFY_EVIDENCE || join(skillDir, 'evidence');
+let evidenceDir = join(evidenceRoot, `${stamp}-web-${scenario}`);
 
-mkdirSync(evidenceDir, { recursive: true });
+try {
+  mkdirSync(evidenceDir, { recursive: true });
+} catch {
+  // Agent sandboxes sometimes mount the skill tree read-only; fall back to
+  // the repo's git-ignored target/ directory instead of failing the run.
+  if (process.env.SL_VERIFY_EVIDENCE) {
+    throw new Error(`cannot create evidence directory ${evidenceDir}; set SL_VERIFY_EVIDENCE to a writable path`);
+  }
+
+  evidenceDir = join(repoRoot, 'target', 'verify-evidence', `${stamp}-web-${scenario}`);
+
+  try {
+    mkdirSync(evidenceDir, { recursive: true });
+  } catch {
+    throw new Error(`cannot create evidence directory ${evidenceDir}; set SL_VERIFY_EVIDENCE to a writable path`);
+  }
+
+  console.error(`note: ${join(skillDir, 'evidence')} is not writable; using ${repoRoot}/target/verify-evidence`);
+}
 
 const portOpen = () =>
   fetch(`${base}/sl/`)

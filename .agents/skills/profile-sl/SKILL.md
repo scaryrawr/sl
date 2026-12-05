@@ -12,7 +12,8 @@ Profile the shipped behavior before proposing an optimization. Separate **findin
 speedup**: flamegraphs, samply, Chrome traces, and code inspection locate a candidate hot path; repeated, fixed
 measurements without a sampling profiler decide whether a change wins.
 
-Always run from the repository root. Keep evidence under `.agents/skills/profile-sl/evidence/`; it is git-ignored.
+Always run from the repository root. Evidence defaults to `.agents/skills/profile-sl/evidence/` (git-ignored); the
+helper falls back to the git-ignored `target/profile-evidence/` when the skill tree is read-only.
 
 ## Pick the workload
 
@@ -26,8 +27,11 @@ whole path.
 | WASM/native boundary | `websl::Train::new` converts labels once; `Train::render` crosses the display callback boundary     | browser callback cost and allocation/GC behavior                                 | same frames and labels                           |
 | Web demo             | production-built `/sl/embed.html` under normal browser time                                         | animation callback p50/p95, frame interval p50/p95, and long-task count/duration | `verify-sl` plus no page errors                  |
 
-Use `--files` for a deterministic empty-car CLI workload. Use the two-car fixture in
-`.agents/skills/verify-sl/fixtures/cars.txt` when passenger-car formatting or bridge cost is part of the hypothesis. For
+Piped stdin labels beat `--files`: `cars_receiver` checks `!stdin.is_terminal()` first, so when stdin is a pipe or
+`/dev/null`, lines become car labels and `--files` is a no-op. `profile-cli.sh` and `samply-pty.py` always redirect
+stdin, so their workloads never see a terminal stdin: pass `--stdin` with the six-label fixture in
+`.agents/skills/verify-sl/fixtures/cars.txt` for passenger-car formatting or bridge cost, and omit `--stdin` (stdin is
+`/dev/null`, so no lines arrive) for the deterministic empty-car run. Only an interactive TTY run needs `--files`. For
 the core renderer, hold train type, option flags, screen size, `x`, and car count constant. Do not benchmark smoke
 across unrelated initial states: reset each `Train` and advance it through the same sequence on both sides.
 
@@ -45,8 +49,9 @@ Write these before changing code:
   happened or the effect stays inside the noise floor.
 
 Record the host from `uname -srm`, load from `uptime`, and available cores (`sysctl -n hw.logicalcpu` on macOS or
-`nproc` on Linux). Do not stop unrelated processes. If load is changing, report it and interleave baseline/candidate
-runs rather than treating a single low-noise sample as representative.
+`nproc` on Linux; sandboxes can make `sysctl` fail with EPERM, where `system_profiler SPHardwareDataType` is the macOS
+fallback). Do not stop unrelated processes. If load is changing, report it and interleave baseline/candidate runs rather
+than treating a single low-noise sample as representative.
 
 ## Build
 
@@ -70,7 +75,9 @@ from clean or identically configured targets because a stale `target/release/sl`
 
 Run `.agents/skills/profile-sl/scripts/doctor.sh cli` for native tooling or
 `.agents/skills/profile-sl/scripts/doctor.sh web` for browser tooling. Missing profiler support is a prerequisite, not a
-reason to infer a result.
+reason to infer a result. The `cli` check also probes that samply can actually sample processes (a bounded ~1s busy-loop
+capture), because "installed" and "able to sample here" are different failures; see the sampling-block note under Native
+CPU.
 
 ## Find the limiter
 
@@ -78,33 +85,104 @@ Run a profiler on a separate diagnostic run. Do not report timings collected whi
 
 ### Native CPU
 
-`flamegraph-rs/flamegraph` is the portable first view. It uses `perf` on Linux, `xctrace` on macOS, and native tooling
-on Windows. Linux builds with lld may require `-C link-arg=-Wl,--no-rosegment` for accurate stacks. Prefer Samply when
-an interactive Firefox Profiler timeline and off-CPU samples are useful, especially on macOS or Windows.
-
-Capture a deterministic D51 traversal:
+Capture a deterministic D51 traversal with the skill helper, which picks the engine per platform (`samply` on macOS,
+`flamegraph` elsewhere) and can be overridden with `--engine samply|flamegraph`:
 
 ```bash
 .agents/skills/profile-sl/scripts/profile-cli.sh d51
 ```
 
-The helper profiles an `asciinema`-allocated 80x24 PTY and keeps `command.txt`, `sl.cast`, and `flamegraph.svg`
-together. The recorder is a stable user-path wrapper; this run is diagnostic because recorder and profiler overhead are
-inside it. The available cases are `d51`, `d51-accident`, `c51`, `logo`, and `fly`.
+The available cases are `d51`, `d51-accident`, `c51`, `logo`, and `fly`. The evidence directory defaults to
+`<skill>/evidence/` (git-ignored). When the skill tree is mounted read-only, as agent sandboxes often do, the helper
+falls back to the git-ignored `target/profile-evidence/` and says so; set `SL_PROFILE_EVIDENCE=/writable/path` to
+override either default. The helper's last stdout line is the evidence directory it used. The run is diagnostic because
+recorder and profiler overhead are inside it.
 
-For interactive diagnosis with Samply:
+The macOS/default `samply` engine keeps `command.txt`, `samply-profile.json`, `ptyout.bin` (raw terminal bytes proving
+the frames rendered), `collapsed-symbolized.txt`, `flamegraph.svg`, `flamegraph-running.svg` (the pacing-wait branch
+removed), and `summary.txt` together. It records the binary under `scripts/samply-pty.py` instead of inside
+`asciinema rec`, then symbolizes and summarizes with `scripts/analyze-samply.py`. On Linux the recorder enables samply
+presymbolication (it probes for `--presymbolicate` / `--unstable-presymbolicate` per installed version) and the analyzer
+reads the resulting `.syms.json` sidecar; without it, Linux captures stay address-only. Do not profile `sl` through
+`asciinema rec` directly: samply only samples the process it spawns, so `samply record asciinema rec -c '...'` profiles
+the recorder, not `sl`. The `flamegraph` engine (`flamegraph-rs/flamegraph`, `perf` on Linux) keeps `command.txt`,
+`run.sl` (the exact command driven), `sl.cast`, and `flamegraph.svg` together; on macOS its `xctrace` export has been
+observed to fail collapsing with `Unpaired tag: frame`, so use `--engine samply` there. Linux builds with lld may
+require `-C link-arg=-Wl,--no-rosegment` for accurate stacks.
+
+Sampling can be installed yet blocked, and two different failures look similar at a glance:
+
+- **System-signed probe (not a block):** samply siphons the mach task port through `DYLD_INSERT_LIBRARIES`, which macOS
+  refuses for system-signed binaries. Probing with `/bin/sh` or system python fails with
+  `Could not obtain the root task` and a note about signed executables. The probe target must be locally compiled (`cc`
+  output, `cargo install`/Homebrew binaries, and this repo's `target/release/sl` are fine).
+- **Sandbox block (real):** agent sandboxes that restrict process control make macOS task sampling fail with
+  `Encountered an error during profiling: Unknown(1100)`; the built-in `sample` refuses with "cannot examine process ...
+  try running with sudo", and even `nice()` can fail. The profiler's stderr goes to the PTY, so the cause lands at the
+  tail of `ptyout.bin` instead of the terminal (`samply-pty.py` prints that tail on failure).
+
+Confirm with a bounded probe against a compiled busy loop before blaming the workload:
 
 ```bash
-samply record asciinema rec -q --headless --output-format asciicast-v2 \
-  --window-size 80x24 --idle-time-limit 0.05 --overwrite \
-  -c 'target/release/sl --files' .agents/skills/profile-sl/evidence/sl.cast
+probe_dir="$(mktemp -d)"
+printf '%s\n' 'int main(void){volatile long i=0;for(long n=0;n<80000000;n++)i+=n;return i==42;}' > "$probe_dir/busy.c"
+cc -O0 -o "$probe_dir/busy" "$probe_dir/busy.c"
+samply record --save-only --rate 100 --duration 1 -o "$probe_dir/probe.json" -- "$probe_dir/busy"
+rm -rf "$probe_dir"
 ```
+
+A `root task`/signed failure means the probe binary choice is wrong, not the environment. If a compiled probe fails with
+`Unknown(1100)` inside a sandbox, rerun the doctor and the profiling commands outside it; the block is the environment,
+not `sl`. Only call profiler support missing when sampling still fails unsandboxed, and never infer a profile either
+way. The same sandboxes usually block `sl` itself: the binary exits immediately with
+`Error: Io(Os { code: 1, kind: PermissionDenied, ... })` before rendering anything, so every CLI capture path here,
+including `verify-sl`'s recordings, must run unsandboxed too.
+
+For an interactive Samply run of another command, record it as the profiler's direct child under the PTY supervisor and
+then analyze the profile:
+
+```bash
+python3 .agents/skills/profile-sl/scripts/samply-pty.py \
+  --output-dir .agents/skills/profile-sl/evidence/manual \
+  --profile .agents/skills/profile-sl/evidence/manual/p.json \
+  --stdin .agents/skills/verify-sl/fixtures/cars.txt -- target/release/sl
+python3 .agents/skills/profile-sl/scripts/analyze-samply.py \
+  --profile .agents/skills/profile-sl/evidence/manual/p.json \
+  --binary target/release/sl --svg --running-svg
+```
+
+`analyze-samply.py` resolves the profiled binary's raw-address frames with `atos` plus a legacy-mangling decoder, falls
+back to a samply presymbolication sidecar (`.syms.json`) when one is present, labels every other library's hex frames
+`library!0xoffset` so offsets from different libraries cannot alias, and applies each sample row's `weight` — samply
+coalesces identical stacks, so the row count is not the sample count. It prints self/total tables for all threads plus a
+running-only view that excludes the deliberate `crossterm::event::poll` pacing wait (`--exclude-running` overrides the
+substring), writes `collapsed-symbolized.txt`, and renders `flamegraph.svg` with `--svg` (`--running-svg` adds
+`flamegraph-running.svg` with the pacing branch removed). `atos` labels an address with the nearest preceding symbol, so
+frames between symbols inside the binary can be mislabeled; report those as approximate. Samply samples wall time, so
+the pacing wait shows up as its own branch; read hotspots from the running-only view.
+
+Samply stores native offsets relative to their owning library, and the analyzer resolves only the profiled binary's
+frames. An earlier version of this skill resolved every hex frame against `sl` and mislabeled system frames; the old
+"mislabeled signatures" (`clap_builder::parser::parser` at the root of every stack, a `...::arg_matches` leaf under
+`crossterm::event::poll`, `std::sync::mpmc::zero` under `Write::flush`) were that bug, not atos artifacts. In current
+D51 profiles the stack root is dyld's entry stub (`dyld!0x...`), the pacing-wait leaf under `poll_impl` is the blocking
+poll syscall, and the syscall leaf under `Write::flush`/`bufwriter` is `write` — both as `libsystem_kernel.dylib!0x...`.
+Offset values shift between builds and OS versions, so re-verify by parent frame before reusing a signature; attribute a
+`library!0x...` leaf by its parent frame (a leaf under `Write::flush` is a terminal write), never as a named function.
+The names channel's `try_recv` still shows up as `std::sync::mpmc::list` under `sl::main`.
 
 Interpret the profile against the source:
 
-- `main.rs` deliberately spends about 40 ms waiting in `crossterm::event::poll`; an on-CPU flamegraph can omit that
-  sleep. A slow traversal wall clock can therefore be pacing or I/O, not excessive renderer CPU. Use CPU time and an
-  off-CPU/timeline view for that question.
+- `main.rs` deliberately spends about 40 ms waiting in `crossterm::event::poll`. Samply samples wall time, so the sleep
+  shows up as a large `poll` branch (about 99% of weighted samples in a D51 traversal profile); read hotspots from the
+  analyzer's running-only view or exclude the branch. A slow traversal wall clock can therefore be pacing or I/O, not
+  excessive renderer CPU. Use CPU time and an off-CPU/timeline view for that question.
+- Check capture density before trusting percentages: divide the printed `samples` — the sum of row weights, because
+  samply coalesces identical stacks — by the expected run duration (the number of frames times 40 ms, or the command's
+  own runtime). A 339-frame D51 run collected 15181 weighted samples against a requested 1000 Hz (~1100 Hz effective);
+  its running-only view held only 153 weighted samples, so the running tables are directional. State the effective rate
+  in the report and rerun before deciding on anything that needs precision. Counting `CSI ?2026h`
+  (BeginSynchronizedUpdate) occurrences in `ptyout.bin` doubles as a frame-count and correctness guard.
 - `TerminalRenderer::draw_str` queues cursor movement plus bytes; `stdout.flush()` is the terminal I/O boundary. Do not
   optimize sprite computation while the wide frame is actually flush time.
 - `libsl::add_train` visits every sprite row and every visible car. `print_car` formats labels; `mvaddstr` clips Unicode
@@ -214,6 +292,10 @@ proves an improvement.
 
 - [flamegraph-rs/flamegraph](https://github.com/flamegraph-rs/flamegraph): CPU sampling, platform backends,
   symbol/debug-info guidance.
+- `scripts/samply-pty.py`: PTY supervisor that runs a command as the profiler's direct child, because samply cannot see
+  grandchildren such as `sl` behind `asciinema rec`.
+- `scripts/analyze-samply.py`: macOS symbolication via `atos`, self/total and running-only tables, collapsed stacks, and
+  SVG flamegraph rendering.
 - [mstange/samply](https://github.com/mstange/samply): local interactive timelines and off-CPU samples; profiles remain
   local unless explicitly uploaded.
 - [sharkdp/hyperfine](https://github.com/sharkdp/hyperfine): repeat runs and statistical exports.
