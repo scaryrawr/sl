@@ -20,7 +20,13 @@ jobs:
         with:
           configFile: .devcontainer/fedora/devcontainer.json
           runCmd: |
+            # Keep RPM binaries linked against Fedora, not the Nix development environment.
+            export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
             mkdir ~/rpkg-build
             rpkg install --outdir ~/rpkg-build
+            if grep -aFq /nix/store/ ~/rpkg-build/sl*/BUILDROOT/usr/bin/sl; then
+              echo 'RPM binary unexpectedly references the Nix store' >&2
+              exit 1
+            fi
             ~/rpkg-build/sl*/BUILDROOT/usr/bin/sl -h
             ~/rpkg-build/sl*/BUILDROOT/usr/bin/sl -V

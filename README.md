@@ -104,6 +104,30 @@ cargo install --git https://github.com/scaryrawr/sl
 
 ## Development
 
+With [Nix](https://nixos.org/download/) installed (including Determinate Nix), enter the locked development environment:
+
+```sh
+nix develop
+bun install --frozen-lockfile
+```
+
+The flake provides Rust (including rustfmt, Clippy, rust-analyzer, sources, and the WASM target), Bun, Node.js 22,
+wasm-pack, Zig 0.16, Git, GitHub CLI, and a C compiler. Linux also includes Firefox and geckodriver for WASM tests. It
+supports Apple Silicon macOS and x86-64/ARM64 Linux; Windows developers can use WSL or a devcontainer. With upstream
+Nix, enable `experimental-features = nix-command flakes` in your Nix configuration. For a single command without
+entering a shell, use `nix develop --command bun run build`. Commit `flake.lock` updates when intentionally updating the
+toolchain; keep Bun aligned with `packageManager`.
+
+For native Rust alone, Nixpkgs' `cargo` and `rustc` are the simpler choice. SL uses
+[rust-overlay](https://github.com/oxalica/rust-overlay) to include the matching `wasm32-unknown-unknown` standard
+library in the same locked toolchain, so `wasm-pack` and native Cargo builds work without a separate
+`rustup target add`.
+
+Both [devcontainers](.devcontainer/README.md) install the same tools from the flake. The lint and website CI jobs also
+use `nix develop`. Native release builders retain their platform toolchains so packages do not depend on `/nix/store`.
+
+### Without Nix
+
 Use Bun 1.4.4 (the pinned version) for the built-in formatter. Run `bun run format` to format files and `bun run lint`
 for Oxlint, including type-aware and React Hooks checks.
 
@@ -114,8 +138,9 @@ bun install
 bun run setup
 ```
 
-`bun run setup` installs the Rust `wasm32-unknown-unknown` target and `wasm-pack`, which are required by the website
-build. The build and dev scripts also check for these prerequisites and print the setup command if anything is missing.
+`bun run setup` installs the Rust `wasm32-unknown-unknown` target through rustup and installs `wasm-pack` when missing.
+Inside the Nix environment these tools are already supplied, so setup only checks them. The build and dev scripts also
+check for these prerequisites and print the setup command if anything is missing.
 
 `bun run build` generates the home page's documentation and train links as HTML in `apps/page/lib/`. Only the demo
 controls and live terminals need browser JavaScript. `bun run dev` regenerates the HTML when its source changes.

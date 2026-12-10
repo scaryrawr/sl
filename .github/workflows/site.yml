@@ -11,19 +11,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
+      - name: Setup Nix
+        uses: DeterminateSystems/nix-installer-action@v23
 
       - name: Install Dependencies
         run: |
-          bun install --frozen-lockfile
-          bun run setup
+          nix develop --command bun install --frozen-lockfile
+          nix develop --command bun run setup
 
       - name: Build Site
-        run: |
-          bun run build
+        run: nix develop --command bun run build
 
       - name: Upload static files as artifact
         id: deployment
