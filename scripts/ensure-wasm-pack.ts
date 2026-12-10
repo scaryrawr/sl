@@ -2,9 +2,9 @@
 /**
  * Prerequisite checker and installer for the WebAssembly build toolchain.
  *
- * Verifies that `cargo` and `rustup` are available, then ensures:
- * - The `wasm32-unknown-unknown` Rust target is installed.
- * - `wasm-pack` is installed via `cargo install`.
+ * Verifies that `cargo` and `rustc` are available, then ensures:
+ * - The `wasm32-unknown-unknown` Rust target is installed (via Nix or rustup).
+ * - `wasm-pack` is available (installed via Cargo when missing).
  *
  * When run with `--install`, missing tools are automatically installed.
  * Without `--install`, the script exits with an error message if prerequisites are missing.
@@ -15,6 +15,8 @@
  *
  * @module ensure-wasm-pack
  */
+
+import { existsSync, readdirSync } from 'node:fs';
 
 const WASM_TARGET = 'wasm32-unknown-unknown';
 const installMode = process.argv.includes('--install');
@@ -86,7 +88,10 @@ const missingToolMessage = (tool: string, extra?: string) =>
     `error: ${tool} is required to build the website, but it was not found on PATH.`,
     extra,
     '',
-    'Run the repository setup command:',
+    'Enter the Nix development environment:',
+    '  nix develop',
+    '',
+    'Or run the repository setup command with Rust and rustup installed:',
     '  bun run setup',
     '',
     'Or install the WebAssembly build prerequisites manually:',
@@ -128,14 +133,16 @@ const requireCommand = (tool: string, versionCommand: string[]) => {
  * Installs it automatically when `--install` flag is present.
  */
 const ensureWasmTarget = () => {
-  const listCommand = ['rustup', 'target', 'list', '--installed'];
-  const listResult = run(listCommand);
+  const libdirCommand = ['rustc', '--print', 'target-libdir', '--target', WASM_TARGET];
+  const libdirResult = run(libdirCommand);
 
-  if (!listResult.success) {
-    fail(commandFailureMessage(listCommand, listResult));
+  if (!libdirResult.success) {
+    fail(commandFailureMessage(libdirCommand, libdirResult));
   }
 
-  if (listResult.stdout.split(/\r?\n/).includes(WASM_TARGET)) {
+  const libdir = libdirResult.stdout.trim();
+
+  if (existsSync(libdir) && readdirSync(libdir).some((file) => file.startsWith('libcore-') && file.endsWith('.rlib'))) {
     return;
   }
 
@@ -144,7 +151,10 @@ const ensureWasmTarget = () => {
       [
         `error: Rust target ${WASM_TARGET} is required to build the website, but it is not installed.`,
         '',
-        'Run the repository setup command:',
+        'Enter the Nix development environment:',
+        '  nix develop',
+        '',
+        'Or run the repository setup command with rustup installed:',
         '  bun run setup',
         '',
         'Or install it manually:',
@@ -152,6 +162,8 @@ const ensureWasmTarget = () => {
       ].join('\n')
     );
   }
+
+  requireCommand('rustup', ['rustup', '--version']);
 
   console.log(`Installing Rust target ${WASM_TARGET}...`);
   const addResult = run(['rustup', 'target', 'add', WASM_TARGET], true);
@@ -188,7 +200,7 @@ const ensureWasmPack = () => {
 // Main execution: check prerequisites and install if requested
 requireCommand('cargo', ['cargo', '--version']);
 
-requireCommand('rustup', ['rustup', '--version']);
+requireCommand('rustc', ['rustc', '--version']);
 
 ensureWasmTarget();
 

@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
-sudo dnf install -y dnf-plugins-core cargo @c-development @rpm-development-tools rpkg gh
+sudo dnf install -y dnf-plugins-core cargo @c-development @rpm-development-tools rpkg
 
-# Setup Rust toolchain for wasm-pack
-rustup default stable
-bun run setup
+"$(dirname "$0")/../onCreateCommand.sh"

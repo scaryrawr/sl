@@ -3,21 +3,14 @@
   "image": "mcr.microsoft.com/devcontainers/base:noble",
   "features": {
     "ghcr.io/devcontainers/features/common-utils:2": {},
-    "ghcr.io/devcontainers/features/rust:1": {},
-    "ghcr.io/devcontainers/features/node:2": {
-      "pnpmVersion": "none"
+    "ghcr.io/devcontainers/features/nix:1": {
+      "extraNixConfig": "experimental-features = nix-command flakes"
     },
-    "ghcr.io/devcontainers/features/github-cli:1": {},
-    "ghcr.io/scaryrawr/dev-feats/bun:1": {
-      "version": "1.4.4"
-    },
-    "ghcr.io/scaryrawr/dev-feats/rex:1": {},
-    "ghcr.io/scaryrawr/dev-feats/zig:1": {
-      "version": "0.16.0"
-    }
+    "ghcr.io/scaryrawr/dev-feats/rex:1": {}
   },
-  "containerEnv": {
-    "CARGO_HOME": "/home/vscode/.cargo"
+  "remoteUser": "vscode",
+  "remoteEnv": {
+    "PATH": "/home/vscode/.nix-profile/bin:${containerEnv:PATH}"
   },
   "customizations": {
     "vscode": {

@@ -13,16 +13,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.4
+      - name: Setup Nix
+        uses: DeterminateSystems/nix-installer-action@v23
+
+      - name: Check Nix Environment
+        run: nix flake check --all-systems --no-build
 
       - name: Install Dependencies
-        run: bun install --frozen-lockfile
+        run: nix develop --command bun install --frozen-lockfile
+
+      - name: Test Environment Setup
+        run: nix develop --command bun test scripts/ensure-wasm-pack.test.ts
 
       - name: Format
-        run: bun run format:check
+        run: nix develop --command bun run format:check
 
       - name: Lint
-        run: bun run lint
+        run: nix develop --command bun run lint
