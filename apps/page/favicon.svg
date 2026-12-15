@@ -1,25 +1,104 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-  <rect width="100" height="100" fill="#000"/>
-  <!-- Smoke puffs -->
-  <circle cx="32" cy="18" r="6" fill="#0f0" opacity="0.6"/>
-  <circle cx="42" cy="12" r="4" fill="#0f0" opacity="0.4"/>
-  <!-- Smokestack -->
-  <rect x="20" y="28" width="12" height="16" fill="#0f0"/>
-  <rect x="17" y="24" width="18" height="6" fill="#0f0"/>
-  <!-- Boiler -->
-  <rect x="14" y="44" width="50" height="24" rx="4" fill="#0f0"/>
-  <!-- Cabin -->
-  <rect x="64" y="34" width="24" height="34" fill="#0f0"/>
-  <rect x="68" y="40" width="10" height="10" fill="#000"/>
-  <!-- Cow catcher -->
-  <polygon points="8,68 14,50 14,68" fill="#0f0"/>
-  <!-- Wheels -->
-  <circle cx="28" cy="76" r="12" fill="#0f0"/>
-  <circle cx="28" cy="76" r="5" fill="#000"/>
-  <circle cx="56" cy="76" r="12" fill="#0f0"/>
-  <circle cx="56" cy="76" r="5" fill="#000"/>
-  <circle cx="80" cy="76" r="8" fill="#0f0"/>
-  <circle cx="80" cy="76" r="3" fill="#000"/>
-  <!-- Ground line -->
-  <rect x="0" y="88" width="100" height="4" fill="#0f0"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100" viewBox="60 40 900 900">
+  <rect id="bg" x="60" y="40" width="900" height="900" fill="#000"/>
+  <defs>
+    <linearGradient id="boiler-shading" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#43ff00"/>
+      <stop offset="1" stop-color="#35f000"/>
+    </linearGradient>
+    <linearGradient id="wheel-shading" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3aff00"/>
+      <stop offset="1" stop-color="#35f000"/>
+    </linearGradient>
+    <path id="small-grip" d="M0 0H28V16H20V50H0Z"/>
+  </defs>
+
+  <g id="steam" fill="#36f500" stroke="#24d000" stroke-width="2" stroke-linejoin="round">
+    <path d="M484 156H498V140H524V184H508V178H484Z"/>
+    <path d="M536 222H550V208H560V192H590V208H580V244H560V238H536Z"/>
+    <path d="M634 212H660V220H682V240H676V254H634Z"/>
+  </g>
+
+  <g id="smokestack" stroke="#24d000" stroke-width="2" stroke-linejoin="round">
+    <path d="M634 438H694V506H634Z" fill="#36f000"/>
+    <path d="M576 330 598 282H730L754 330 694 442H634Z" fill="#36f000"/>
+    <path d="M576 330H754L750 338H580Z" fill="#2de300" stroke="none"/>
+    <path d="M598 282H730L734 290H594Z" fill="#3aff00" stroke="none"/>
+  </g>
+
+  <g id="boiler-fittings" fill="#36f500" stroke="#24d000" stroke-width="2" stroke-linejoin="round">
+    <path d="M472 458H542V504H472Z"/>
+    <path d="M468 458C470 442 484 432 502 430V418H512V430C530 432 542 442 546 458Z"/>
+    <path d="M732 450H750V436H768V450H778V464H782V476H776V502H732Z"/>
+    <path d="M732 490H776V502H732Z"/>
+    <path d="M418 484H434V494H428V506H420V494H414V486Z"/>
+  </g>
+
+  <g id="cab">
+    <path d="M146 444H300V634H146Z" fill="#36f000" stroke="#24d000" stroke-width="2"/>
+    <path d="M182 474H258V532H182Z" fill="#000"/>
+    <path d="M146 448H300V460H146Z" fill="#2bdc00"/>
+  </g>
+
+  <g id="cab-roof">
+    <path d="M86 444C88 430 98 418 108 410H340V422C338 432 330 440 318 444L302 450H110Z" fill="#36f500" stroke="#24d000" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M108 410H340V416H102Z" fill="#3aff00"/>
+  </g>
+
+  <g id="boiler">
+    <path d="M300 502H740V648H300Z" fill="url(#boiler-shading)" stroke="#24d000" stroke-width="2"/>
+    <path d="M300 610H740V638H300Z" fill="#2be000"/>
+    <path d="M418 502H428V636H418Z" fill="#2be000"/>
+    <path d="M582 502H592V636H582Z" fill="#2be000"/>
+    <path d="M734 502H746V638H734Z" fill="#2be000"/>
+    <path d="M746 530H752V622H746Z" fill="#2be000"/>
+  </g>
+
+  <g id="undercarriage">
+    <path d="M130 648H608V726H130Z" fill="#1b7900" stroke="#24d000" stroke-width="2"/>
+    <path d="M112 636H612V650H112Z" fill="#36f500" stroke="#24d000" stroke-width="2"/>
+    <path d="M124 650H136V726H124Z" fill="#36f500"/>
+    <path d="M520 682H578V694H520Z" fill="#36f500"/>
+    <path d="M520 704H578V716H520Z" fill="#36f500"/>
+    <path d="M520 694H530V726H520Z" fill="#36f500"/>
+  </g>
+
+  <g id="wheels" fill="url(#wheel-shading)" stroke="#24d000" stroke-width="2">
+    <path d="M310 734C310 774 278 806 238 806S166 774 166 734 198 662 238 662 310 694 310 734Z"/>
+    <path d="M486 734C486 774 454 806 416 806S344 774 344 734 376 662 416 662 486 694 486 734Z"/>
+    <path d="M608 768C608 788 592 804 574 804S540 788 540 768 554 734 574 734 608 750 608 768Z"/>
+    <path d="M760 768C760 788 746 804 726 804S692 788 692 768 706 734 726 734 760 750 760 768Z"/>
+  </g>
+
+  <g id="wheel-linkage" fill="#36f500">
+    <path d="M236 724H416V740H236Z"/>
+    <path d="M480 724H528V738H480Z"/>
+    <path d="M598 772H700V784H598Z"/>
+    <path d="M604 638H620V662H604Z"/>
+    <path d="M620 612H678L684 662H620Z"/>
+    <path d="M598 660H698V742H598Z"/>
+    <path d="M698 696H778V710H698Z"/>
+  </g>
+
+  <g id="connecting-rod">
+    <path d="M232 726H416V738H232Z" fill="#36f500"/>
+    <path d="M232 726H416V730H232Z" fill="#2be000"/>
+  </g>
+
+  <g id="wheel-hubs" fill="#1b7900">
+    <path d="M246 732C246 736 242 740 236 740S226 736 226 732 230 724 236 724 246 728 246 732Z"/>
+    <path d="M430 732C430 736 426 740 420 740S410 736 410 732 414 724 420 724 430 728 430 732Z"/>
+    <path d="M586 772C586 778 580 782 574 782S564 778 564 772 568 762 574 762 586 766 586 772Z"/>
+    <path d="M738 772C738 778 734 782 728 782S718 778 718 772 722 762 728 762 738 766 738 772Z"/>
+  </g>
+
+  <g id="cowcatcher" fill="#36f500" stroke="#24d000" stroke-width="2" stroke-linejoin="round">
+    <path d="M772 698H842L936 792V802H772Z"/>
+    <path d="M780 708H788L794 786H782Z"/>
+    <path d="M792 708H800L814 786H802Z"/>
+    <path d="M804 708H812L836 786H824Z"/>
+    <path d="M816 708H824L858 786H846Z"/>
+    <path d="M828 708H836L880 786H868Z"/>
+    <path d="M840 708H846L902 786H890Z"/>
+    <path d="M772 788H936V802H772Z"/>
+  </g>
 </svg>
