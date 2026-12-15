@@ -14,7 +14,7 @@
     "serve:playwright": "bun ./playwright-server.mjs",
     "start": "bunx http-server ./lib/",
     "test": "bun test ./src",
-    "test:e2e": "cd ../.. && bun run build:page && cd apps/page && bunx playwright test",
+    "test:e2e": "cd ../.. && bun run build:page:artifact && cd apps/page && bunx playwright test",
     "typecheck": "bun check"
   },
   "dependencies": {

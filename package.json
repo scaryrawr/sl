@@ -27,6 +27,7 @@
     "build": "bun run build:page",
     "build:libsl": "cargo build --manifest-path libraries/libsl/Cargo.toml --release",
     "build:page": "bun run --cwd apps/page build",
+    "build:page:artifact": "bun run build:page && bun apps/page/build-artifact.ts",
     "build:websl": "bun run check:wasm-pack && wasm-pack build libraries/websl --target web --release --no-pack",
     "build:websl:rust": "bun run check:wasm-pack && wasm-pack build libraries/websl --target web --release --no-pack",
     "check:wasm-pack": "bun ./scripts/ensure-wasm-pack.ts",
