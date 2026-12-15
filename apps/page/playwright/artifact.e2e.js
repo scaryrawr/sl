@@ -17,6 +17,7 @@ test('self-contained PR preview animates in an opaque sandbox without network ac
 
   const preview = page.frameLocator('iframe');
 
+  await preview.getByRole('button', { name: 'Start interactive preview' }).click();
   await expect(preview.getByRole('status')).toHaveText('Preview ready: JavaScript and WebAssembly loaded.');
   await expect(preview.locator('#train-type-select')).toHaveValue('d51');
 

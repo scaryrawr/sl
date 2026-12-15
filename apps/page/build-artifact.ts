@@ -6,7 +6,10 @@ const result = await Bun.build({
   entrypoints: [fileURLToPath(new URL('./src/home.tsx', root))],
   target: 'browser',
   minify: true,
-  define: { 'process.env.NODE_ENV': JSON.stringify('production') },
+  define: {
+    'process.env.NODE_ENV': JSON.stringify('production'),
+    'import.meta.url': JSON.stringify('about:blank')
+  },
   plugins: [
     {
       name: 'inline-wasm',
@@ -35,7 +38,17 @@ if (!bundle) {
   throw new Error('Artifact entry point not found');
 }
 
-const script = (await bundle.text()).replace(/<\/script/gi, '<\\/script');
+const script = await bundle.text();
+
+// GitHub's HTML viewer preserves event handlers but does not execute script tags.
+const startPreview = `this.disabled = true; (async () => {
+${script}
+document.getElementById('artifact-status').textContent = 'Preview ready: JavaScript and WebAssembly loaded.';
+this.remove();
+})().catch(error => {
+document.getElementById('artifact-status').textContent = 'Preview failed: ' + error.message;
+this.disabled = false;
+});`;
 
 const html = await new HTMLRewriter()
   .on('link[rel="manifest"], link[rel="icon"]', {
@@ -45,17 +58,14 @@ const html = await new HTMLRewriter()
   })
   .on('script[src="./home.js"]', {
     element(element) {
-      element.removeAttribute('src');
-      element.setInnerContent(
-        `${script}\ndocument.getElementById('artifact-status').textContent = 'Preview ready: JavaScript and WebAssembly loaded.';`,
-        { html: true }
-      );
+      element.remove();
     }
   })
   .on('body', {
     element(element) {
       element.prepend(
-        '<p id="artifact-status" role="status">Loading PR preview. If this message remains, check whether the artifact viewer allows JavaScript and WebAssembly.</p>',
+        `<p id="artifact-status" role="status">Start the interactive preview to load the embedded WebAssembly train renderer.</p>
+<button type="button" onclick="${Bun.escapeHTML(startPreview)}">Start interactive preview</button>`,
         { html: true }
       );
     }
