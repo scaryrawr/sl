@@ -173,10 +173,13 @@ The names channel's `try_recv` still shows up as `std::sync::mpmc::list` under `
 
 Interpret the profile against the source:
 
-- `main.rs` deliberately spends about 40 ms waiting in `crossterm::event::poll`. Samply samples wall time, so the sleep
-  shows up as a large `poll` branch (about 99% of weighted samples in a D51 traversal profile); read hotspots from the
-  analyzer's running-only view or exclude the branch. A slow traversal wall clock can therefore be pacing or I/O, not
-  excessive renderer CPU. Use CPU time and an off-CPU/timeline view for that question.
+- `main.rs` spends the remainder of its 40 ms frame budget waiting in `crossterm::event::poll`: since the 2026-12-16
+  pacing fix the wait excludes per-frame work (frame period is `max(FRAME_DELAY, work)`; before the fix it was
+  `FRAME_DELAY + work`, a defect recorded in
+  `.agents/skills/profile-sl/evidence/20261215-221957-cli-d51/pacing-results.md`). Samply samples wall time, so the wait
+  still shows up as a large `poll` branch (about 99% of weighted samples in a D51 traversal profile); read hotspots from
+  the analyzer's running-only view or exclude the branch. A slow traversal wall clock can therefore be pacing or I/O,
+  not excessive renderer CPU. Use CPU time and an off-CPU/timeline view for that question.
 - Check capture density before trusting percentages: divide the printed `samples` — the sum of row weights, because
   samply coalesces identical stacks — by the expected run duration (the number of frames times 40 ms, or the command's
   own runtime). A 339-frame D51 run collected 15181 weighted samples against a requested 1000 Hz (~1100 Hz effective);

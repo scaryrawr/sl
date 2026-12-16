@@ -19,14 +19,17 @@ use libsl::{
 use std::fs;
 use std::io::{stdin, stdout, BufRead, BufReader, IsTerminal, Stdin, Stdout, Write};
 use std::sync::mpsc::Receiver;
+use std::time::Instant;
 
 mod cli;
 
-/// Delay between animation steps, one column of travel per step.
+/// Wall-clock budget per animation step, one column of travel per step.
 ///
-/// 40 ms is the sleep inherited from the original curses `sl`, which paused after each column
-/// the train advanced: about 25 columns a second, fast enough to read as motion and slow enough
-/// that a terminal can redraw every frame without flicker.
+/// 40 ms is the pause inherited from the original curses `sl`: about 25 columns a second, fast
+/// enough to read as motion and slow enough that a terminal can redraw every frame without
+/// flicker. The loop charges per-frame work against this budget and waits in `crossterm::event::poll`
+/// for only the remainder, so the frame period stays at 40 ms while work runs; before the
+/// 2026-12-16 pacing fix the wait was added on top of the work instead.
 const FRAME_DELAY: time::Duration = time::Duration::from_micros(40_000);
 
 /// The train starts one column past the right edge, fully off screen, and walks left from there.
@@ -83,6 +86,7 @@ fn main() -> Result<(), Error> {
     let mut x = screen.columns - START_OFFSCREEN_BY;
 
     loop {
+        let frame_start = Instant::now();
         if let Ok(name) = names_receiver.try_recv() {
             names.push(name);
         }
@@ -103,7 +107,9 @@ fn main() -> Result<(), Error> {
         renderer.stdout.flush()?;
         x -= 1;
 
-        if crossterm::event::poll(FRAME_DELAY)? {
+        // Wait out the remainder of the frame budget so per-frame work does not add to the
+        // period; saturates to zero (poll returns at once) when work exceeds FRAME_DELAY.
+        if crossterm::event::poll(FRAME_DELAY.saturating_sub(frame_start.elapsed()))? {
             match read()? {
                 Event::Key(KeyEvent {
                     code: KeyCode::Char('c'),
