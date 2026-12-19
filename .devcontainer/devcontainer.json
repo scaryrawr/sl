@@ -1,17 +1,19 @@
 {
-  "name": "sl (Ubuntu)",
-  "image": "mcr.microsoft.com/devcontainers/base:noble",
+  "name": "sl (Fedora)",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".."
+  },
   "features": {
     "ghcr.io/devcontainers/features/common-utils:2": {},
     "ghcr.io/devcontainers/features/nix:1": {
+      "flakeUri": "path:/opt/sl-toolchain#dev-tools",
       "extraNixConfig": "experimental-features = nix-command flakes"
     },
-    "ghcr.io/scaryrawr/dev-feats/rex:1": {}
+    "ghcr.io/scaryrawr/dev-feats/sshd:1": {},
+    "ghcr.io/scaryrawr/dev-feats/rex:3": {}
   },
   "remoteUser": "vscode",
-  "remoteEnv": {
-    "PATH": "/home/vscode/.nix-profile/bin:${containerEnv:PATH}"
-  },
   "customizations": {
     "vscode": {
       "extensions": [
@@ -22,5 +24,5 @@
       ]
     }
   },
-  "onCreateCommand": "${containerWorkspaceFolder}/.devcontainer/onCreateCommand.sh"
+  "postCreateCommand": "git config --global --add safe.directory \"${containerWorkspaceFolder}\" && bun install --frozen-lockfile"
 }

@@ -28,8 +28,9 @@ Silicon macOS と x86-64/ARM64 Linux に対応し、Windows では WSL または
 標準ライブラリをロックされたツールチェーンに含めています。これにより、別途 `rustup target add` を実行せずに `wasm-pack`
 とネイティブの Cargo ビルドを使用できます。
 
-両方の [devcontainer](.devcontainer/README.md) と lint・Web サイトの CI は同じ flake を使用します。リリース用ビルドは
-`/nix/store` に依存しないように各プラットフォームのツールチェーンを維持します。
+[Fedora devcontainer](.devcontainer/README.md)
+は同じ flake を使用し、ネイティブの RPM ビルドツールも含みます。lint・Web サイトの CI も `nix develop`
+を使用します。リリース用ビルドは `/nix/store` に依存しないように各プラットフォームのツールチェーンを維持します。
 
 ### Nix を使用しない場合
 
