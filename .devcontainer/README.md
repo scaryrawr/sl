@@ -1,38 +1,31 @@
-# Development Container Configurations
+# Fedora Development Container
 
-This repository provides a default Ubuntu development container and a Fedora container used for RPM builds. Both use
+This repository uses one Fedora development container for development and RPM builds. It uses
 `ghcr.io/devcontainers/features/nix:1` and the repository's locked flake for the development toolchain. The feature
 installs upstream Nix; local Determinate Nix installations use the same flake with `nix develop`.
 
-## Available Configurations
-
-### Ubuntu (Default)
+## Configuration
 
 - **Configuration**: `.devcontainer/devcontainer.json`
-- **Base Image**: `mcr.microsoft.com/devcontainers/base:noble`
-- **Features**: Common Utils, Nix, and Rex
-- **Setup**: `.devcontainer/onCreateCommand.sh` installs `.#dev-tools` into the user's Nix profile, installs JavaScript
-  dependencies, and checks the WASM prerequisites
-
-### Fedora (RPM Builds)
-
-- **Configuration**: `.devcontainer/fedora/devcontainer.json`
-- **Base Image**: `fedora:latest`
-- **Features**: Common Utils (with vscode user) and Nix
-- **Setup**: Installs native RPM tools, then runs the shared Nix setup
+- **Base Image**: `ghcr.io/scaryrawr/fedora-base:45` (x86-64 and ARM64, with the `vscode` user)
+- **Features**: Common Utils, Nix, SSH server, and Rex
+- **Image build**: `.devcontainer/Dockerfile` installs native RPM tools and copies the flake, lock file, and
+  `package.json` into `/opt/sl-toolchain`. The Nix feature installs `.#dev-tools` from that copy into its system profile
+- **Workspace setup**: `postCreateCommand` trusts the bind-mounted checkout for Git and runs
+  `bun install --frozen-lockfile`. No setup script is needed: the flake already supplies wasm-pack and the WASM target
 - **Additional Packages**: dnf-plugins-core, cargo, C development tools, RPM development tools, rpkg
 - **CI**: `.github/workflows/fedora-build.yml` uses this configuration to build the RPM with `rpkg` and smoke-test the
   packaged binary. That job uses Fedora's native toolchain to avoid linking the RPM against `/nix/store`
 
 ## Usage
 
-Use **Dev Containers: Reopen in Container** in VS Code for the default Ubuntu environment. For RPM packaging work,
-select the Fedora configuration.
+Use **Dev Containers: Reopen in Container** in VS Code. The same configuration supports normal development and RPM
+packaging; no separate container is needed.
 
 Rust (including the WASM target, rustfmt, Clippy, rust-analyzer, and sources), Bun, Node.js 22, wasm-pack, Zig 0.16,
-Git, GitHub CLI, a C compiler, Firefox, and geckodriver come from `flake.lock`, not separate language features. Rex
-remains an Ubuntu feature because it supplies terminal integration rather than the project build toolchain. After
-changing the flake or lock file, rebuild the container to refresh its profile.
+Git, GitHub CLI, a C compiler, Firefox, and geckodriver come from `flake.lock`, not separate language features. Rex and
+the SSH server supply terminal integration rather than the project build toolchain. After changing the flake or lock
+file or `package.json`, rebuild the container to refresh its toolchain.
 
 For manual RPM builds, use Fedora's toolchain:
 
@@ -42,7 +35,7 @@ env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin rpkg insta
 
 ## VSCode Extensions
 
-Both configurations include the following VS Code extensions:
+The container includes the following VS Code extensions:
 
 - GitHub Actions
 - Rust Analyzer
@@ -51,10 +44,11 @@ Both configurations include the following VS Code extensions:
 
 ## Environment
 
-Both configurations prepend `/home/vscode/.nix-profile/bin` to the remote user's `PATH`, so tools are available to
-terminals, VS Code extensions, and lifecycle commands without manually entering `nix develop`. Cargo uses its default
+The Nix feature adds its system profile to `PATH`, so tools are available to terminals, VS Code extensions, and
+lifecycle commands without manually entering `nix develop` or installing a per-user profile. Cargo uses its default
 `$HOME/.cargo` directory; Rust itself and the WASM target are managed by Nix, not rustup.
 
-The flake is installed at container creation rather than through the feature's `flakeUri` option, because the local
-workspace is not available during the feature's image-build step. The feature starts the Nix daemon without requiring
-systemd, including on Fedora.
+The feature's `flakeUri` points at `path:/opt/sl-toolchain#dev-tools`, so the toolchain is installed and cached during
+the image build without depending on a mounted workspace. The feature starts the Nix daemon without requiring systemd,
+including on Fedora. `.dockerignore` keeps Git metadata, dependencies, and generated build output out of the
+repository-root build context.

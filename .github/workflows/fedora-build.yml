@@ -18,7 +18,7 @@ jobs:
       - name: Build and Test
         uses: devcontainers/ci@v0.3
         with:
-          configFile: .devcontainer/fedora/devcontainer.json
+          configFile: .devcontainer/devcontainer.json
           runCmd: |
             # Keep RPM binaries linked against Fedora, not the Nix development environment.
             export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin

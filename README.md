@@ -123,8 +123,9 @@ For native Rust alone, Nixpkgs' `cargo` and `rustc` are the simpler choice. SL u
 library in the same locked toolchain, so `wasm-pack` and native Cargo builds work without a separate
 `rustup target add`.
 
-Both [devcontainers](.devcontainer/README.md) install the same tools from the flake. The lint and website CI jobs also
-use `nix develop`. Native release builders retain their platform toolchains so packages do not depend on `/nix/store`.
+The [Fedora devcontainer](.devcontainer/README.md) installs the same tools from the flake and includes native RPM build
+tools. The lint and website CI jobs also use `nix develop`. Native release builders retain their platform toolchains so
+packages do not depend on `/nix/store`.
 
 ### Without Nix
 

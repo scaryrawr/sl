@@ -1,0 +1,24 @@
+{
+  "features": {
+    "ghcr.io/devcontainers/features/common-utils:2": {
+      "version": "2.7.2",
+      "resolved": "ghcr.io/devcontainers/features/common-utils@sha256:08e5a6ad4b672301c2010944217aeea4f428a87f4349d9bbf8bc97211238674b",
+      "integrity": "sha256:08e5a6ad4b672301c2010944217aeea4f428a87f4349d9bbf8bc97211238674b"
+    },
+    "ghcr.io/devcontainers/features/nix:1": {
+      "version": "1.4.1",
+      "resolved": "ghcr.io/devcontainers/features/nix@sha256:525789b2fead31ab36aa2f6fc8d2b62c5cdb5105714233c55afe77588d054dca",
+      "integrity": "sha256:525789b2fead31ab36aa2f6fc8d2b62c5cdb5105714233c55afe77588d054dca"
+    },
+    "ghcr.io/scaryrawr/dev-feats/rex:3": {
+      "version": "3.0.0",
+      "resolved": "ghcr.io/scaryrawr/dev-feats/rex@sha256:951f0cfd27cb0f44ce58e2acefa9955cbe839032c09b46abb3562a7d511a6299",
+      "integrity": "sha256:951f0cfd27cb0f44ce58e2acefa9955cbe839032c09b46abb3562a7d511a6299"
+    },
+    "ghcr.io/scaryrawr/dev-feats/sshd:1": {
+      "version": "1.0.0",
+      "resolved": "ghcr.io/scaryrawr/dev-feats/sshd@sha256:a97db938bde3f871da2825cf6e8ba60882ac6bd8b27958ab404887d96e4b330b",
+      "integrity": "sha256:a97db938bde3f871da2825cf6e8ba60882ac6bd8b27958ab404887d96e4b330b"
+    }
+  }
+}
