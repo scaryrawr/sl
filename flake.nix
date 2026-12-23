@@ -58,6 +58,12 @@
               dontConfigure = true;
               dontBuild = true;
               dontUnpack = true;
+              nativeBuildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+                pkgs.autoPatchelfHook
+              ];
+              buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
+                pkgs.stdenv.cc.cc.lib
+              ];
               installPhase = ''
                 mkdir -p source $out/bin
                 tar -xzf $src -C source
@@ -74,6 +80,7 @@
           tools = [
             rust
             blood
+            pkgs.llvmPackages.clang
             pkgs.llvmPackages.lld
             pkgs.bun
             pkgs.nodejs_22

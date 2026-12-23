@@ -229,7 +229,11 @@ export class Train {
         if (copied !== wireLength) throw new Error('Blood output copy failed');
 
         if (wireLength > 0) {
-          this.drawOperations(new Uint8Array(e.memory.buffer, outputPointer, wireLength), display);
+          // Display callbacks may reenter WASM and grow memory, detaching this
+          // allocation's buffer. Own the frame bytes before calling user code.
+          const frame = new Uint8Array(e.memory.buffer, outputPointer, wireLength).slice();
+
+          this.drawOperations(frame, display);
         }
 
         return true;

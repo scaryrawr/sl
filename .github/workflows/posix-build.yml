@@ -14,11 +14,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - name: Hash Cargo lockfile
+        id: cargo-lock
+        # Cache's post-step executes on the host; avoid rescanning container-owned
+        # generated files with hashFiles after the build has completed.
+        run: echo "sha=$(sha256sum Cargo.lock | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Cache Cargo Registry
         uses: actions/cache@v6
         with:
           path: /usr/local/cargo/registry
-          key: macos-cross-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+          key: macos-cross-cargo-registry-${{ steps.cargo-lock.outputs.sha }}
       - name: Install Blood
         run: scripts/install-blood.sh
       - name: Install Darwin archiver

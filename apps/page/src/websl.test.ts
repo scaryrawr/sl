@@ -60,4 +60,36 @@ describe('Blood websl adapter', () => {
     train.free();
     expect(() => render(train, 0)).toThrow('Train has been freed');
   });
+
+  test('delivers the complete frame when a display callback grows WASM memory', () => {
+    const control = new Train('d51', [], false, false, false);
+    const expected = render(control, 0).draws;
+    const train = new Train('d51', [], false, false, false);
+    const draws: Draw[] = [];
+
+    const display = new Display(80, 24, (y, x, text) => {
+      draws.push([y, x, text]);
+
+      if (draws.length === 1) {
+        // A far-offscreen frame still copies/decodes its labels into WASM but
+        // does not format them onto cars. Force growth during the outer frame.
+        const other = new Train('logo', ['x'.repeat(32 * 1024 * 1024)], false, false, false);
+
+        try {
+          expect(render(other, 200).result).toBe(true);
+        } finally {
+          other.free();
+        }
+      }
+    });
+
+    try {
+      expect(train.render(0, display)).toBe(true);
+      expect(draws).toEqual(expected);
+    } finally {
+      display.free();
+      train.free();
+      control.free();
+    }
+  });
 });

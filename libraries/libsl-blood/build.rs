@@ -65,6 +65,9 @@ fn main() {
     let mut command = Command::new(&blood);
     command
         .current_dir(&blood_dir)
+        // Packaged CLI binaries must retain Rust's generic target CPU baseline,
+        // not Blood's default x86-64-v3 / Linux ARMv8.2 instruction requirements.
+        .env("BLOOD_CPU", "generic")
         .arg("build")
         .arg("libsl")
         .arg("--emit")
