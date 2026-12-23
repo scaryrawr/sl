@@ -15,7 +15,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from castgrid import completed_frames  # noqa: E402
 
-# Distinctive substrings taken from the sprite constants in libraries/libsl/src/.
+# Distinctive substrings taken from the sprite constants in
+# libraries/libsl-blood/blood/sprites.blood.
 ART = {
     "d51": ["_D _|", "\\O=====O=====O=====O_/", "O=====O=====O=====O   |"],
     "c51": ["D__/", "O=======O=======O", "\\_/  \\____/  \\____/"],
@@ -25,7 +26,7 @@ ART["d51-accident"] = ART["d51"]
 ART["fly"] = ART["d51"]
 # Wheel animation needs BOTH alternating engine frames present across the run.
 # Each pair above occurs in exactly ONE engine sprite frame (verified against
-# libraries/libsl/src/{d51,c51,logo}.rs), so seeing BOTH in a recording proves the
+# libraries/libsl-blood/blood/sprites.blood), so seeing BOTH in a recording proves the
 # wheels actually changed pose; a frozen train cannot pass.
 WHEEL_ANIMATION = {
     "d51": ["\\O=====O=====O=====O_/", "O=====O=====O=====O   |"],

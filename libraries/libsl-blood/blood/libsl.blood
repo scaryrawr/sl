@@ -1,0 +1,106 @@
+namespace libsl
+
+priv const ERR_INVALID: i64 = -1i64
+priv const ERR_NAMES: i64 = -2i64
+priv const ERR_OFFSCREEN: i64 = -4i64
+
+@export("sl_abi_version")
+pub fn abi_version() -> u32 { 1u32 }
+
+@export("sl_train_new")
+pub fn train_new(style: u32, flags: u32) -> u64 {
+    let kind = match style {
+        0u32 => TrainStyle.D51,
+        1u32 => TrainStyle.C51,
+        2u32 => TrainStyle.Logo,
+        _ => return 0u64,
+    }
+    let options = TrainOptions {
+        accident: flags & 1u32 != 0u32,
+        fly: flags & 2u32 != 0u32,
+        smoke: flags & 4u32 != 0u32,
+    }
+    let state = TrainState.new(kind, options)
+    match std.hot.try_box_new_shared<TrainState>(move state) {
+        .Ok(handle) => handle,
+        .Err(_) => 0u64,
+    }
+}
+
+@export("sl_train_free")
+pub fn train_free(handle: u64) {
+    let _ = std.hot.try_box_drop<TrainState>(handle)
+}
+
+@export("sl_train_reset")
+pub fn train_reset(handle: u64) -> i32 {
+    let .Some(state) = std.hot.try_box_take<TrainState>(handle) else { return -1i32 }
+    defer { std.hot.box_put<TrainState>(handle, move state) }
+    state.particles.clear()
+    state.wire.clear()
+    0i32
+}
+
+priv fn decode_names(data: [u8]) -> Option<Vec<str>> {
+    let names: Vec<str> = []
+    let at: u64 = 0u64
+    while at < data.len {
+        if data.len - at < 4u64 { return .None }
+        let len = std.bytes.load_u32_le(data, at).to_u64()
+        at += 4u64
+        if len > data.len - at { return .None }
+        let name = try { std.text.from_utf8_slice(data[at..at + len])? } catch {
+            std.Malformed { .. } => return .None,
+        }
+        names.push(move name)
+        at += len
+    }
+    .Some(names)
+}
+
+/// Render one frame into the train's operation buffer. The returned length is
+/// non-negative on success and `ERR_OFFSCREEN` when the train has left the screen.
+pub fn TrainState.render(mut state: TrainState, x: i32, names: Vec<str>, screen: ScreenSize) -> i64 {
+    state.wire.clear()
+    let offscreen = add_train(mut state, x, names, screen)
+    if offscreen { return ERR_OFFSCREEN }
+    state.wire.len().to_i64()
+}
+
+/// Borrow the encoded draw operations produced by the latest render.
+pub fn TrainState.output(state: TrainState) -> [u8] { state.wire.view_of() }
+
+@export("sl_train_render")
+pub fn train_render(handle: u64, x: i32, columns: i32, lines: i32, names: [u8]) -> i64 {
+    let .Some(state) = std.hot.try_box_take<TrainState>(handle) else { return ERR_INVALID }
+    defer { std.hot.box_put<TrainState>(handle, move state) }
+    let decoded = match decode_names(names) {
+        .Some(value) => value,
+        .None => return ERR_NAMES,
+    }
+    state.render(x, decoded, ScreenSize { columns, lines })
+}
+
+@export("sl_train_copy")
+pub fn train_copy(handle: u64, mut out: [u8]) -> i64 {
+    let .Some(state) = std.hot.try_box_take<TrainState>(handle) else { return ERR_INVALID }
+    defer { std.hot.box_put<TrainState>(handle, move state) }
+    let wire = state.wire.view_of()
+    if wire.len > out.len { return -2i64 }
+    let i: u64 = 0u64
+    while i < wire.len {
+        out[i] = wire[i]
+        i += 1u64
+    }
+    wire.len.to_i64()
+}
+
+test "train handles render and copy" {
+    let handle = train_new(0u32, 4u32)
+    assert handle != 0u64
+    assert train_render(handle, 80i32, 80i32, 24i32, []) >= 0i64
+    let out: [u8; 0] = []
+    let _ = train_copy(handle, mut out)
+    assert train_reset(handle) == 0i32
+    train_free(handle)
+}

@@ -3,15 +3,15 @@ name: verify-sl
 description:
   'Drive the real sl app and prove its protected behavior - train animations (D51/C51/logo/fly), accident mode (people
   crying for help), and passenger-car labels - on both surfaces: the CLI/TUI binary (asciinema PTY captures with golden
-  frames + invariants) and the web demo (Playwright chromium with per-step frame sampling). Use when changing libsl
-  sprites/rendering, the websl wasm bridge, the CLI flags, or the demo site, or when asked to verify or regression-test
+  frames + invariants) and the web demo (Playwright chromium with per-step frame sampling). Use when changing Blood
+  renderer sprites, the Blood WASM bridge, the CLI flags, or the demo site, or when asked to verify or regression-test
   that the trains still work.'
 ---
 
 # Verify sl
 
 One skill drives both surfaces because they render the same three protected things from one source of truth
-(`libraries/libsl`):
+(`libraries/libsl-blood/blood`):
 
 - **CLI drive** - asciinema PTY capture of `target/release/sl` -> reconstructed terminal grids -> golden frames +
   behavioral invariants.
@@ -29,7 +29,6 @@ its own server.
 # CLI (one-time): build the binary
 cargo build --release --manifest-path apps/sl/Cargo.toml
 # Web (one-time), in order:
-export PATH="$HOME/.cargo/bin:$PATH"   # required if Homebrew rustc also exists; wasm-pack picks rustc from PATH
 bun install
 bun run build:websl
 bun run build:page

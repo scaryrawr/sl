@@ -1,0 +1,323 @@
+namespace libsl
+
+@derive(Copy)
+pub struct ScreenSize {
+    columns: i32
+    lines: i32
+}
+
+pub fn ScreenSize.new(columns: i32, lines: i32) -> ScreenSize {
+    ScreenSize { columns, lines }
+}
+
+@derive(Copy)
+pub struct TrainOptions {
+    accident: bool
+    fly: bool
+    smoke: bool
+}
+
+pub fn TrainOptions.new(accident: bool, fly: bool, smoke: bool) -> TrainOptions {
+    TrainOptions { accident, fly, smoke }
+}
+
+@derive(Copy)
+pub enum TrainStyle {
+    D51
+    C51
+    Logo
+}
+
+pub struct TrainFrames {
+    engine: Vec<Vec<str>>
+    coal: Vec<str>
+    car: Vec<str>
+    funnel: i32
+    engine_window_height: i32
+    engine_window_positions: Vec<i32>
+    car_window_height: i32
+    car_window_positions: Vec<i32>
+    car_text_width: u64
+}
+
+@derive(Copy)
+pub struct SmokeParticle {
+    y: i32
+    x: i32
+    ptrn: u64
+    kind: u64
+}
+
+pub struct TrainState {
+    frames: TrainFrames
+    options: TrainOptions
+    particles: Vec<SmokeParticle>
+    wire: std.bytes.Bytes
+}
+
+priv const SPRITE_OVERLAP: i32 = 1i32
+priv const CAR_ROW_BUFFER_BYTES: u64 = 256u64
+priv const LABEL_MARKER: str = "{}"
+priv const PATTERN_LEN: u64 = 16u64
+priv const EMISSION_INTERVAL: i32 = 4i32
+priv const FRAME_TOGGLE_INTERVAL: i32 = 12i32
+
+priv const SMOKE: [[str; 16]; 2] = [
+    ["(   )", "(    )", "(    )", "(   )", "(  )", "(  )", "( )", "( )", "()", "()", "O", "O", "O", "O", "O", " "],
+    ["(@@@)", "(@@@@)", "(@@@@)", "(@@@)", "(@@)", "(@@)", "(@)", "(@)", "@@", "@@", "@", "@", "@", "@", "@", " "],
+]
+priv const ERASER: [str; 16] = [
+    "     ", "      ", "      ", "     ", "    ", "    ", "   ", "   ", "  ", "  ", " ", " ", " ", " ", " ", " ",
+]
+priv const DY: [i32; 16] = [2i32, 1i32, 1i32, 1i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32, 0i32]
+priv const DX: [i32; 16] = [-2i32, -1i32, 0i32, 1i32, 1i32, 1i32, 1i32, 1i32, 2i32, 2i32, 2i32, 2i32, 2i32, 3i32, 3i32, 3i32]
+priv const MAN_FRAMES: [[str; 2]; 2] = [["", "Help!"], ["(O)", "\\O/"]]
+
+pub fn TrainState.new(style: TrainStyle, options: TrainOptions) -> TrainState {
+    let frames = match style {
+        .D51 => d51_frames(),
+        .C51 => c51_frames(),
+        .Logo => logo_frames(),
+    }
+    frames.car_text_width = car_label_width(frames.car)
+    TrainState {
+        frames,
+        options,
+        particles: [],
+        wire: std.bytes.Bytes.new(),
+    }
+}
+
+priv fn car_label_width(car: Vec<str>) -> u64 {
+    let body_width = car[0].len()
+    for row in car {
+        let column: u64 = 0u64
+        while column + 2u64 <= row.len() {
+            if row.byte(column) == '{' && row.byte(column + 1u64) == '}' {
+                return body_width - (row.len() - 2u64)
+            }
+            column += 1u64
+        }
+    }
+    0u64
+}
+
+/// Append one draw operation: three little-endian u32 fields followed by UTF-8 bytes.
+priv fn emit(mut wire: std.bytes.Bytes, y: i32, x: i32, text: str) {
+    wire.push_u32_le(y.to_u32())
+    wire.push_u32_le(x.to_u32())
+    wire.push_u32_le(text.len().to_u32())
+    wire.push_str(text)
+}
+
+/// Clip like the Rust mvaddstr and append the resulting draw operations.
+priv fn mvaddstr(mut wire: std.bytes.Bytes, y: i32, x: i32, line: str, screen: ScreenSize) {
+    if y < 0i32 || y >= screen.lines || x >= screen.columns || screen.columns <= 0i32 {
+        return
+    }
+    let end_position = x + std.text.str_width(line).to_i32()
+    if end_position < 0i32 {
+        return
+    }
+
+    let start: u64 = 0u64
+    let draw_x: i32 = x
+    let leading_spaces: i32 = 0i32
+    if x < 0i32 {
+        let next_x = draw_x
+        while next_x < 0i32 && start < line.len() {
+            let cluster = std.text.cluster_bounded(line, start, line.len())
+            next_x += cluster.width.to_i32()
+            start = cluster.end
+        }
+        leading_spaces = next_x
+        draw_x = 0i32
+    }
+    if leading_spaces > 0i32 {
+        emit(mut wire, y, 0i32, std.text.repeat(" ", leading_spaces.to_u64()))
+    }
+
+    let end = line.len()
+    let past_end = end_position - screen.columns
+    while past_end > 0i32 && end > start {
+        let cluster_start = std.text.prev_grapheme(line, end)
+        let cluster = std.text.cluster_bounded(line, cluster_start, end)
+        end = cluster_start
+        past_end -= cluster.width.to_i32()
+    }
+    emit(mut wire, y, draw_x + leading_spaces, line[start..end])
+}
+
+priv fn car_text(text: str, room: u64, display_width: u64) -> str {
+    let end = text.len()
+    while end > 0u64 && (end > room || std.text.str_width_range(text, 0u64, end) > display_width) {
+        end = std.text.prev_grapheme(text, end)
+    }
+    text[0u64..end].clone()
+}
+
+priv fn print_car(format: str, text: str, display_width: u64) -> str {
+    let at: u64 = try { format.find(LABEL_MARKER)? } catch {
+        std.NotFound { .. } => return format.clone(),
+    }
+    let room = CAR_ROW_BUFFER_BYTES - (format.len() - LABEL_MARKER.len())
+    let fitted = car_text(text, room, display_width)
+    let fitted_width = std.text.str_width(fitted)
+    let out = std.text.with_capacity(format.len() + fitted.len() + display_width)
+    out.push(format[0u64..at])
+    out.push(fitted)
+    if fitted_width < display_width {
+        out.push(std.text.repeat(" ", display_width - fitted_width))
+    }
+    out.push(format[at + LABEL_MARKER.len()..format.len()])
+    out
+}
+
+priv fn add_man(mut wire: std.bytes.Bytes, y: i32, x: i32, screen: ScreenSize) {
+    let magnitude = if x < 0i32 { -x } else { x }
+    let frame = (magnitude / FRAME_TOGGLE_INTERVAL % 2i32).to_u64()
+    let row: u64 = 0u64
+    while row < 2u64 {
+        mvaddstr(mut wire, y + row.to_i32(), x, MAN_FRAMES[row][frame], screen)
+        row += 1u64
+    }
+}
+
+priv fn add_smoke(mut state: TrainState, y: i32, x: i32, screen: ScreenSize) {
+    if x % EMISSION_INTERVAL != 0i32 {
+        return
+    }
+    let survivors: Vec<SmokeParticle> = []
+    for particle in state.particles {
+        mvaddstr(mut state.wire, particle.y, particle.x, ERASER[particle.ptrn], screen)
+        let next = SmokeParticle {
+            y: particle.y - DY[particle.ptrn],
+            x: particle.x + DX[particle.ptrn],
+            ptrn: particle.ptrn + 1u64,
+            kind: particle.kind,
+        }
+        if next.ptrn < PATTERN_LEN {
+            mvaddstr(mut state.wire, next.y, next.x, SMOKE[next.kind][next.ptrn], screen)
+            survivors.push(move next)
+        }
+    }
+    if x >= -16i32 && x <= screen.columns {
+        let puff_index = (screen.columns - x) / EMISSION_INTERVAL
+        let remainder = puff_index % 2i32
+        let kind = (if remainder < 0i32 { remainder + 2i32 } else { remainder }).to_u64()
+        let particle = SmokeParticle { y, x, ptrn: 0u64, kind }
+        survivors.push(move particle)
+        mvaddstr(mut state.wire, y, x, SMOKE[kind][0u64], screen)
+    }
+    state.particles = move survivors
+}
+
+/// Render one frame and report whether the train is offscreen.
+priv fn add_train(mut state: TrainState, x: i32, names: Vec<str>, screen: ScreenSize) -> bool {
+    if screen.columns <= 0i32 || screen.lines <= 0i32 {
+        return true
+    }
+    let frames = state.frames
+    let options = state.options
+    let car_length = frames.car[0].len().to_i32() - SPRITE_OVERLAP
+    let animations = frames.engine.len().to_i32()
+    let climb_columns = animations + 1i32
+    let engine_length = frames.engine[0][0].len().to_i32()
+    let front_length = engine_length + frames.coal[0].len().to_i32()
+    let fly_row_drop = if options.fly { 1i32 } else { 0i32 }
+    let count = names.len().to_i32()
+    if x < -(front_length + count * car_length) {
+        return true
+    }
+
+    // Keep the original renderer's engine_height calculation: it uses the animation
+    // frame count, which is six for every shipped train.
+    let engine_height = animations
+    let y = screen.lines / 2i32 - engine_height / 2i32
+    let dy = 0i32
+    if options.fly {
+        y = ((x / climb_columns) + screen.lines) - screen.columns / climb_columns - engine_height
+        if y < -(engine_height * screen.columns / screen.lines) {
+            return true
+        }
+        dy = 1i32
+    }
+
+    let height = frames.engine[0].len()
+    let row: u64 = 0u64
+    while row < height {
+        let i = row.to_i32()
+        if front_length + x > 0i32 {
+            let frame_index = ((x + front_length) % animations).to_u64()
+            mvaddstr(mut state.wire, y + i, x, frames.engine[frame_index][row], screen)
+            mvaddstr(mut state.wire, y + i + dy, x + engine_length - SPRITE_OVERLAP, frames.coal[row], screen)
+        }
+
+        let car_index: u64 = 0u64
+        while car_index < names.len() {
+            let j = car_index.to_i32()
+            let pos = front_length + x + car_length * (j + 1i32)
+            if pos < 0i32 {
+                car_index += 1u64
+                continue
+            }
+            if pos > screen.columns + front_length {
+                break
+            }
+            let car_row = print_car(frames.car[row], names[car_index], frames.car_text_width)
+            mvaddstr(
+                mut state.wire,
+                y + i + fly_row_drop * (j + 1i32) + dy,
+                x + engine_length - SPRITE_OVERLAP + car_length * (j + 1i32),
+                car_row,
+                screen,
+            )
+            car_index += 1u64
+        }
+        row += 1u64
+    }
+
+    if options.accident {
+        for offset in frames.engine_window_positions {
+            add_man(mut state.wire, y + frames.engine_window_height, x + offset, screen)
+        }
+        let car_index: u64 = 0u64
+        while car_index < names.len() {
+            let j = car_index.to_i32()
+            let pos = front_length + x + car_length * (j + 1i32)
+            if pos < 0i32 {
+                car_index += 1u64
+                continue
+            }
+            if pos > screen.columns + front_length {
+                break
+            }
+            for offset in frames.car_window_positions {
+                add_man(
+                    mut state.wire,
+                    y + frames.car_window_height + fly_row_drop * (j + 2i32),
+                    x + front_length + offset + car_length * j,
+                    screen,
+                )
+            }
+            car_index += 1u64
+        }
+    }
+
+    if options.smoke {
+        add_smoke(mut state, y - 1i32, x + frames.funnel, screen)
+    }
+    false
+}
+
+test "label width and formatting" {
+    let car: Vec<str> = ["+------+", "| {} |", "+------+"]
+    assert car_label_width(car) == 4u64
+    assert print_car("| {} |", "abcd", 4u64) == "| abcd |"
+}
+
+test "clipping keeps grapheme boundaries" {
+    let wire = std.bytes.Bytes.new()
+    mvaddstr(mut wire, 1i32, -2i32, "abcd", ScreenSize { columns: 10i32, lines: 3i32 })
+    assert wire.len() == 14u64
+}

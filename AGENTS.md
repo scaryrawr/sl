@@ -4,21 +4,22 @@ Monorepo for the `sl` terminal train. Rust workspace plus a Bun workspace for th
 
 ## Packages
 
-- `libraries/libsl` — core train frames/rendering (`TrainFrames`); the heart of the project, keep changes minimal
+- `libraries/libsl-blood` — shared Blood renderer plus the `libsl_blood` Rust compatibility wrapper used by the CLI; its
+  `blood/` package is the production core
 - `apps/sl` — the `sl` CLI (clap + crossterm); see `apps/sl/AGENTS.md` for the `build.rs`/`src/cli.rs` `include!`
   constraint
-- `libraries/websl` — wasm-bindgen bindings; built with wasm-pack, output in `libraries/websl/pkg/` (generated, not a
-  Bun workspace member)
-- `apps/page` — Preact demo site (Bun workspace member); `apps/page/src/websl.ts` is a hand-written adapter over the
-  generated `pkg/` bindings
+- `libraries/websl-blood` — generated Blood WASM output; the hand-written adapter is `apps/page/src/websl.ts`
+- `apps/page` — Preact demo site (Bun workspace member); `apps/page/src/websl.ts` preserves the `Display`/`Train` API
+  over the Blood C ABI
 
 ## Commands (from repo root unless noted)
 
-- Setup: `bun install`, then `bun run setup` (installs wasm tooling; build/test scripts re-check prereqs and print this
-  command when missing)
-- Rust build/test: `cargo build --release`, `cargo test` (workspace root covers all three crates); `bun run test:libsl`
-  runs only libsl
-- WASM: `bun run build:websl`, `bun run test:websl` (headless Firefox via wasm-pack)
+- Setup: `bun install`. Blood 0.0.19 and `wasm-ld` must be on `PATH` for native and browser renderer builds;
+  `nix develop` supplies both.
+- Rust build/test: `cargo build --release`, `cargo test` (workspace root covers the Blood wrapper and CLI);
+  `bun run test:libsl` runs the Blood wrapper tests. Native Cargo builds require Blood on supported hosts; there is no
+  Rust renderer fallback.
+- WASM: `bun run build:websl` builds the shared Blood renderer; `bun run test:websl` runs the TypeScript adapter tests.
 - Site: `bun run dev` / `bun run build` / `bun run test:page`; e2e: `bun run test:page:e2e` (Playwright chromium, tests
   in `apps/page/playwright/`)
 - Lint/format/typecheck: `bun run lint`, `bun run format` (or `bun run format:rust` for the Rust workspace),
@@ -91,9 +92,8 @@ Monorepo for the `sl` terminal train. Rust workspace plus a Bun workspace for th
   the diff in `completions/`. Cleaning forces regeneration if a prior build ran without `COMPLETION_DIR`, since the
   build script does not track changes to that variable.
 - Single version source: `apps/sl/Cargo.toml` (currently 6.1.5); `sl.spec` derives its version from git.
-- Releases trigger on `sl-*` tags and require all four platform builds (Fedora, Ubuntu/macOS POSIX, Windows) in
-  `.github/workflows/build.yml`.
+- Releases trigger on `sl-*` tags and require the Fedora and Ubuntu builds in `.github/workflows/build.yml`.
 - Keep docs in sync: `README.md` and `README.ja.md`, plus Japanese man page `sl.1.ja`.
 - TS linting uses oxlint with vendored anti-slop plugin rules (`tools/oxlint/anti-slop/`, config in `.oxlintrc.json`) —
   no ESLint.
-- Do not commit build artifacts: `target/`, `node_modules/`, `libraries/websl/pkg/`, `apps/page/lib/`.
+- Do not commit build artifacts: `target/`, `node_modules/`, `libraries/websl-blood/pkg/`, `apps/page/lib/`.

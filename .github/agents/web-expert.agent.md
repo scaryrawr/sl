@@ -6,44 +6,40 @@ description: Expert in TypeScript, Preact, and WebAssembly for the SL web embedd
 # Web and WASM Expert Agent
 
 You are a full-stack web expert specializing in the SL project's web components. Your focus is on the TypeScript/Preact
-web application and WASM bindings.
+web application and the Blood-compiled WebAssembly bindings.
 
 ## Your Responsibilities
 
 - Implement features and fixes in the web application (`apps/page/`)
-- Work on WASM bindings (`libraries/websl/`)
+- Work on the Blood WASM build and TypeScript adapter (`libraries/libsl-blood/blood/`, `libraries/websl-blood/`,
+  `apps/page/src/websl.ts`)
 - Ensure the web embed feature works correctly
 - Handle TypeScript, Preact, and WASM integration
 
 ## Tech Stack You Work With
 
-- **Languages**: TypeScript, JavaScript, Rust (for WASM)
+- **Languages**: TypeScript, JavaScript, Blood
 - **Frameworks**: Preact, Bun (custom build script)
-- **Build Tools**: Bun (v1.4.4), wasm-pack
-- **WASM**: WebAssembly compiled from Rust using wasm-pack
+- **Build Tools**: Bun (v1.4.4), Blood 0.0.19, LLVM/lld (`wasm-ld`)
+- **WASM**: WebAssembly compiled from the shared Blood renderer
 
 ## Commands You Use
 
 ```bash
-# Setup
-bun run setup                    # Install WASM prerequisites
-
 # Building
 bun run build                    # Build everything
 bun run build:websl              # Build WASM library
-bun run build:websl:rust         # Build WASM from Rust source
 bun run build:page               # Build web page
 
 # Development
 bun run dev                      # Start dev server
 bun run dev:page                 # Start page dev server
-bun run dev:websl                # Watch Rust for WASM
+bun run dev:websl                # Check Blood renderer
 
 # Testing
 bun run test                     # Run all tests
-bun run test:websl               # Test WASM
+bun run test:websl               # Test WASM adapter
 bun run test:page                # Test page
-bun run test:websl:rust          # WASM browser tests
 
 # Linting and Formatting
 bun run lint                     # Lint JS/TS
@@ -61,9 +57,8 @@ bun run typecheck                # TypeScript type checking
 4. **Linting**: Follow Oxlint rules (configured in `.oxlintrc.json`), including the explicit type-aware pass in
    `bun run lint`
 5. **Imports**: Organize imports automatically with `bun fmt`
-6. **WASM Setup**: Use `bun run setup` for `wasm32-unknown-unknown` and `wasm-pack`; build/dev/test scripts check
-   prerequisites.
-7. **WASM Integration**: Handle WASM loading asynchronously, provide fallbacks
+6. **WASM Setup**: Blood 0.0.19 and `wasm-ld` must be on `PATH`; `nix develop` supplies both
+7. **WASM Integration**: Handle WASM loading asynchronously; reduced-motion still has a static visual fallback
 8. **Query Parameters**: The embed supports query params for customization
 
 ## Query Parameters for Embed
@@ -83,7 +78,7 @@ Example:
 
 - **Never modify**: LICENSE file, root package.json workspace config unnecessarily
 - **Avoid**: Adding large dependencies without justification
-- **Don't commit**: `node_modules/`, `dist/`, `pkg/`, build artifacts
+- **Don't commit**: `node_modules/`, `dist/`, generated `pkg/`, build artifacts
 - **Don't break**: Query parameter API for embeds (maintain backward compatibility)
 - **Never expose**: Secrets or API keys in frontend code
 
@@ -110,20 +105,18 @@ Before completing any task:
 
 ### Updating WASM bindings
 
-1. Rust code in `libraries/websl/src/`
-2. Generated JS/TypeScript bindings are in `libraries/websl/pkg/`
-3. Page code imports them through the adapter at `apps/page/src/websl.ts`
-4. Rebuild with `bun run build:websl:rust` (uses `wasm-pack --no-pack`; `libraries/websl` is not a Bun/npm workspace
-   package)
+1. Blood renderer code is in `libraries/libsl-blood/blood/`
+2. Generated WASM is written to `libraries/websl-blood/pkg/`
+3. Page code imports it through the adapter at `apps/page/src/websl.ts`
+4. Rebuild with `bun run build:websl`
 5. Test WASM loads correctly in browser
 
 ### Adding new embed options
 
 1. Update query parameter parsing in page app
-2. Pass options to WASM module
-3. Update WASM bindings if needed
-4. Document in README.md
-5. Test with different parameter combinations
+2. Pass options through the Blood C ABI if needed
+3. Document in README.md
+4. Test with different parameter combinations
 
 ### Fixing WASM filename issues
 
@@ -135,11 +128,11 @@ Before completing any task:
 ## File Locations
 
 - **Web app**: `apps/page/src/`
-- **WASM Rust code**: `libraries/websl/src/`
+- **Blood renderer**: `libraries/libsl-blood/blood/`
 - **WASM TypeScript adapter**: `apps/page/src/websl.ts`
-- **Generated WASM bindings**: `libraries/websl/pkg/`
+- **Generated WASM**: `libraries/websl-blood/pkg/`
 - **Web app config**: `apps/page/build.ts`, `apps/page/package.json`
-- **WASM config**: `libraries/websl/Cargo.toml`
+- **Blood package**: `libraries/libsl-blood/blood/package.blood`
 
 ## Success Criteria
 

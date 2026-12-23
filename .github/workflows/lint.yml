@@ -22,8 +22,11 @@ jobs:
       - name: Install Dependencies
         run: nix develop --command bun install --frozen-lockfile
 
-      - name: Test Environment Setup
-        run: nix develop --command bun test scripts/ensure-wasm-pack.test.ts
+      - name: Test Blood renderer
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_install_blood.py'
+          nix develop --command blood test --all-reaching
+          nix develop --command cargo test -p libsl_blood
 
       - name: Format
         run: nix develop --command bun run format:check

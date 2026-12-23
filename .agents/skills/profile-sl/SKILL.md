@@ -1,7 +1,7 @@
 ---
 name: profile-sl
 description:
-  'Analyze sl runtime performance and find evidence-backed improvements on the CLI/TUI, libsl renderer, websl/WASM
+  'Analyze sl runtime performance and find evidence-backed improvements on the CLI/TUI, Blood renderer, Blood WASM
   bridge, and Preact demo. Use when investigating a slow train animation, CPU or frame-time regressions, flamegraphs,
   samply profiles, browser long tasks, benchmark comparisons, or optimization work.'
 ---
@@ -22,9 +22,9 @@ whole path.
 
 | Surface              | What it exercises                                                                                   | Primary metric                                                                   | Guard                                            |
 | -------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `libsl`              | one `Train::render` call on a D51, C51, or logo train into a deterministic in-memory `RenderTarget` | render calls/second or CPU time per fixed number of frames                       | same emitted draw operations and complete output |
+| Blood renderer       | one `Train::render` call on a D51, C51, or logo train into a deterministic in-memory `RenderTarget` | render calls/second or CPU time per fixed number of frames                       | same emitted draw operations and complete output |
 | CLI                  | optimized `target/release/sl` in a fixed 80x24 PTY                                                  | CPU time per complete traversal; output correctness                              | invoke `verify-sl` for the matching scenario     |
-| WASM/native boundary | `websl::Train::new` converts labels once; `Train::render` crosses the display callback boundary     | browser callback cost and allocation/GC behavior                                 | same frames and labels                           |
+| WASM/native boundary | the TypeScript adapter converts labels once; rendering crosses the Blood C ABI boundary             | browser callback cost and allocation/GC behavior                                 | same frames and labels                           |
 | Web demo             | production-built `/sl/embed.html` under normal browser time                                         | animation callback p50/p95, frame interval p50/p95, and long-task count/duration | `verify-sl` plus no page errors                  |
 
 Piped stdin labels beat `--files`: `cars_receiver` checks `!stdin.is_terminal()` first, so when stdin is a pipe or
@@ -188,8 +188,9 @@ Interpret the profile against the source:
   (BeginSynchronizedUpdate) occurrences in `ptyout.bin` doubles as a frame-count and correctness guard.
 - `TerminalRenderer::draw_str` queues cursor movement plus bytes; `stdout.flush()` is the terminal I/O boundary. Do not
   optimize sprite computation while the wide frame is actually flush time.
-- `libsl::add_train` visits every sprite row and every visible car. `print_car` formats labels; `mvaddstr` clips Unicode
-  display width; smoke advances separately. Attribute a hot frame to the function and branch, not merely to `libsl`.
+- The Blood renderer's `add_train` visits every sprite row and every visible car. `print_car` formats labels; `mvaddstr`
+  clips Unicode display width; smoke advances separately. Attribute a hot frame to the function and branch, not merely
+  to the renderer boundary.
 - The train only examines a visible subset of cars, but a large `names` list still determines offscreen geometry and, in
   the web bridge, JavaScript strings are copied in `names_from_array` for every call. Hold car count constant when
   comparing.

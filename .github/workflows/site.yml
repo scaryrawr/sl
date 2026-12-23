@@ -17,7 +17,6 @@ jobs:
       - name: Install Dependencies
         run: |
           nix develop --command bun install --frozen-lockfile
-          nix develop --command bun run setup
 
       - name: Build Site
         run: nix develop --command bun run build

@@ -22,9 +22,11 @@ jobs:
       - name: Install cross-compilation toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu
+          sudo apt-get install -y clang lld gcc-aarch64-linux-gnu
       - name: Install Rust targets
         run: rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+      - name: Install Blood
+        run: scripts/install-blood.sh
       - name: Build Debug
         run: cargo build
       - name: Build Release

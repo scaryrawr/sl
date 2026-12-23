@@ -76,7 +76,6 @@ The project supports multiple installation methods:
 - **Homebrew** (macOS and Linux x64)
 - **Copr** (Fedora Linux)
 - **APT** (Ubuntu/Debian with .deb packages)
-- **Winget** (Windows)
 - **Cargo** (all platforms)
 
 Ensure all methods are documented with correct commands.

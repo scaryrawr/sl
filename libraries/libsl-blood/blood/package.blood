@@ -1,0 +1,6 @@
+Package {
+    name: "libsl"
+    src: "."
+    caps: []
+    ffi: Ffi { symbols: ["sl_*"] }
+}

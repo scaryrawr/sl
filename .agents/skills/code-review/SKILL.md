@@ -2,7 +2,7 @@
 name: code-review
 description:
   Review pull requests in the SL repo. Maps changed paths to the right owners, regenerated artifacts, and validation
-  commands across the Rust CLI, libsl, websl WASM, and the Preact demo site.
+  commands across the Rust CLI, Blood renderer, Blood WASM output, and the Preact demo site.
 ---
 
 # SL code review
@@ -10,12 +10,11 @@ description:
 Start from the diff: list the changed paths, then work through each section that matches. Reference `AGENTS.md` (and
 `apps/sl/AGENTS.md` for CLI internals) for the command inventory instead of re-deriving it.
 
-## libsl (`libraries/libsl/`)
+## Blood renderer (`libraries/libsl-blood/blood/`)
 
 - Confirm the change preserves the train animation's spirit; frame/timing changes should be minimal and justified.
-- `cargo test` from repo root exercises libsl plus dependent crates; require it green.
-- Check that `apps/sl` and `libraries/websl` still compile against changed public types (same `cargo build --release`
-  run covers both).
+- `blood test --all-reaching` exercises the shared renderer; require it green.
+- `cargo test` from repo root exercises the Rust wrapper and CLI that link the static Blood library; require it green.
 
 ## CLI (`apps/sl/`)
 
@@ -25,11 +24,12 @@ Start from the diff: list the changed paths, then work through each section that
   in `AGENTS.md`), `README.md`, `README.ja.md`, and `sl.1.ja` where relevant. Missing regenerated completions leaves the
   vendored artifacts stale, even though Ubuntu and Fedora CI regenerate them before packaging.
 
-## WASM (`libraries/websl/`)
+## Blood WASM (`libraries/websl-blood/`)
 
-- `pkg/` is generated output; review `src/` and require the diff to not hand-edit `pkg/`.
+- `pkg/` is generated output; review the Blood renderer and `apps/page/src/websl.ts`, and require the diff to not
+  hand-edit `pkg/`.
 - Interface changes must be mirrored in `apps/page/src/websl.ts`; a mismatch is a blocker.
-- Validation: `bun run test:websl` (needs wasm-pack; `bun run setup` installs it) and `bun run build`.
+- Validation: `bun run test:websl` (needs Blood and `wasm-ld`) and `bun run build`.
 
 ## Demo site (`apps/page/`)
 
@@ -49,8 +49,6 @@ Start from the diff: list the changed paths, then work through each section that
   results, and benchmarks do not substitute for them. See `verify-sl` for capture and upload.
 - Docs: user-visible behavior changes need `README.md` and `README.ja.md` updates.
 - Version: `apps/sl/Cargo.toml` is the source of the CLI release version; do not duplicate that release version in other
-  manifests. `libsl` and `websl` have independent package versions, so intentional library version bumps and matching
-  dependency updates are valid.
-- Workflows (`.github/workflows/`): changes must keep all four build legs (Fedora, POSIX/macOS, Ubuntu, Windows) and the
-  `sl-*` tag release gate intact.
+  manifests.
+- Workflows (`.github/workflows/`): changes must keep the supported build legs and the `sl-*` tag release gate intact.
 - Lockfiles (`Cargo.lock`, `bun.lock`) should only change with intentional dependency updates.
