@@ -85,8 +85,9 @@
                 #!${pkgs.runtimeShell}
                 export BLOOD_STD_STORE="$out/std-store"
                 ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+                  export BLOOD_CC="${pkgs.llvmPackages.clang}/bin/clang"
                   export BLOOD_LIBLLVM="${pkgs.llvmPackages.llvm.lib}/lib/libLLVM.so"
-                  export BLOOD_LD="${pkgs.llvmPackages.lld}/bin/ld.lld"
+                  export BLOOD_LLVM_BIN="${pkgs.llvmPackages.lld}/bin"
                 ''}
                 exec "$out/blood-real" "\$@"
                 EOF
@@ -100,11 +101,16 @@
                 cp -R ${bloodSource}/. "$TMPDIR/blood-source/"
                 chmod -R u+w "$TMPDIR/blood-source"
                 export HOME="$TMPDIR/blood-home"
+                export BLOOD_CC="${pkgs.llvmPackages.clang}/bin/clang"
                 export BLOOD_LIBLLVM="${pkgs.llvmPackages.llvm.lib}/lib/libLLVM.so"
-                export BLOOD_LD="${pkgs.llvmPackages.lld}/bin/ld.lld"
+                export BLOOD_LLVM_BIN="${pkgs.llvmPackages.lld}/bin"
+                "$BLOOD_CC" --version
+                "$BLOOD_CC" -print-prog-name=ld.lld
+                printf '%s\n' 'int main(void) { return 0; }' | \
+                  "$BLOOD_CC" -x c - -o "$TMPDIR/clang-smoke"
+                "$TMPDIR/clang-smoke"
                 cd "$TMPDIR/blood-source"
                 BLOOD_STD_STORE=0 BLOOD_CPU=generic \
-                  BLOOD_CC=${pkgs.llvmPackages.clang}/bin/clang \
                   "$out/blood-real" build --std-store "$out/std-store"
                 mkdir "$TMPDIR/blood-smoke"
                 cd "$TMPDIR/blood-smoke"
