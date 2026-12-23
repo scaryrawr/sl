@@ -47,6 +47,10 @@
                   "sha256-JI0XnE1CwjigWrhQi13iye4yeCKQUyJ06AVjk+RtHpA="
                 else
                   "sha256-HtnBoi8mpd4EkBoM0qxOXchvx03BFRIx0wzAH4ihucg=";
+              bloodSource = pkgs.fetchzip {
+                url = "https://github.com/anomalyco/blood/archive/2d107f137191b2c89b36998034017627a48fbf34.tar.gz";
+                hash = "sha256-fkkoHXXP4HP/PY4C1gzUXuVzPj5fdqMgUkXZyRf23iE=";
+              };
             in
             pkgs.stdenvNoCC.mkDerivation {
               pname = "blood";
@@ -58,8 +62,14 @@
               dontConfigure = true;
               dontBuild = true;
               dontUnpack = true;
+              # Blood's sysroot is paired with the compiler image. Do not strip
+              # either the compiler or the sealed runtime files after building it.
+              dontStrip = true;
+              dontAutoPatchelf = true;
               nativeBuildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
                 pkgs.autoPatchelfHook
+                pkgs.llvmPackages.clang
+                pkgs.llvmPackages.lld
               ];
               buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
                 pkgs.stdenv.cc.cc.lib
@@ -68,13 +78,34 @@
                 mkdir -p source $out/bin
                 tar -xzf $src -C source
                 cp source/blood $out/blood-real
-                cp -R source/std-store $out/std-store
+                ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
+                  cp -R source/std-store $out/std-store
+                ''}
                 cat > $out/bin/blood <<EOF
                 #!${pkgs.runtimeShell}
                 export BLOOD_STD_STORE="$out/std-store"
                 exec "$out/blood-real" "\$@"
                 EOF
                 chmod +x $out/bin/blood
+              '';
+              postFixup = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+                # Patch only the executable, then regenerate its matching sysroot.
+                # Patching or stripping sealed std-store files would invalidate them.
+                autoPatchelf "$out/blood-real"
+                mkdir -p "$TMPDIR/blood-source" "$TMPDIR/blood-home"
+                cp -R ${bloodSource}/. "$TMPDIR/blood-source/"
+                chmod -R u+w "$TMPDIR/blood-source"
+                export HOME="$TMPDIR/blood-home"
+                cd "$TMPDIR/blood-source"
+                BLOOD_STD_STORE=0 BLOOD_CPU=generic \
+                  BLOOD_CC=${pkgs.llvmPackages.clang}/bin/clang \
+                  "$out/blood-real" build --std-store "$out/std-store"
+                mkdir "$TMPDIR/blood-smoke"
+                cd "$TMPDIR/blood-smoke"
+                printf '%s\n' 'Package { name: "smoke" }' > package.blood
+                printf '%s\n' 'namespace smoke' \
+                  'pub fn width() -> u64 { std.text.str_width("train") }' > main.blood
+                BLOOD_STD_STORE="$out/std-store" "$out/blood-real" check
               '';
             };
           tools = [
@@ -88,7 +119,6 @@
             pkgs.git
             pkgs.gh
             pkgs.pkg-config
-            pkgs.stdenv.cc
           ];
         in
         assert pkgs.lib.assertMsg (
