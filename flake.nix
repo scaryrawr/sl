@@ -84,6 +84,10 @@
                 cat > $out/bin/blood <<EOF
                 #!${pkgs.runtimeShell}
                 export BLOOD_STD_STORE="$out/std-store"
+                ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+                  export BLOOD_LIBLLVM="${pkgs.llvmPackages.llvm.lib}/lib/libLLVM.so"
+                  export BLOOD_LD="${pkgs.llvmPackages.lld}/bin/ld.lld"
+                ''}
                 exec "$out/blood-real" "\$@"
                 EOF
                 chmod +x $out/bin/blood
@@ -96,6 +100,8 @@
                 cp -R ${bloodSource}/. "$TMPDIR/blood-source/"
                 chmod -R u+w "$TMPDIR/blood-source"
                 export HOME="$TMPDIR/blood-home"
+                export BLOOD_LIBLLVM="${pkgs.llvmPackages.llvm.lib}/lib/libLLVM.so"
+                export BLOOD_LD="${pkgs.llvmPackages.lld}/bin/ld.lld"
                 cd "$TMPDIR/blood-source"
                 BLOOD_STD_STORE=0 BLOOD_CPU=generic \
                   BLOOD_CC=${pkgs.llvmPackages.clang}/bin/clang \
@@ -104,8 +110,10 @@
                 cd "$TMPDIR/blood-smoke"
                 printf '%s\n' 'Package { name: "smoke" }' > package.blood
                 printf '%s\n' 'namespace smoke' \
-                  'pub fn width() -> u64 { std.text.str_width("train") }' > main.blood
+                  'pub fn width() -> u64 { std.text.str_width("train") }' \
+                  'test "native smoke" { assert width() == 5u64 }' > main.blood
                 BLOOD_STD_STORE="$out/std-store" "$out/blood-real" check
+                BLOOD_STD_STORE="$out/std-store" "$out/blood-real" test --engine native
               '';
             };
           tools = [
