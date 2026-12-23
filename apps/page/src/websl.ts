@@ -162,6 +162,8 @@ function styleCode(style: TrainStyle): number {
     case 'logo':
       return 2;
   }
+
+  throw new Error('Unknown train style');
 }
 
 function signed64(value: bigint): bigint {

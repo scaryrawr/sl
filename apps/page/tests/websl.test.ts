@@ -18,6 +18,12 @@ function render(train: Train, x: number, cols = 80, lines = 24) {
 }
 
 describe('Blood websl adapter', () => {
+  test('rejects unknown styles from JavaScript callers', () => {
+    // Exercise the untyped JS boundary, where callers do not have TrainStyle's
+    // compile-time union and WASM would otherwise coerce undefined to style 0.
+    expect(() => Reflect.construct(Train, ['unknown', [], false, false, false])).toThrow('Unknown train style');
+  });
+
   test('renders labels and reproduces frames after reset', () => {
     const train = new Train('d51', ['alpha', 'beta'], false, false, true);
     const first = render(train, -20);
