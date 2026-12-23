@@ -5,6 +5,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '15.0'
     container:
       image: ghcr.io/rust-cross/cargo-zigbuild:0.24.1
 
@@ -16,11 +19,20 @@ jobs:
         with:
           path: /usr/local/cargo/registry
           key: macos-cross-cargo-registry-${{ hashFiles('**/Cargo.lock') }}
+      - name: Install Blood
+        run: scripts/install-blood.sh
+      - name: Install Darwin archiver
+        # Blood 0.0.19 invokes /usr/bin/libtool for Apple static archives.
+        # LLVM's Darwin libtool implements that interface on Linux (not GNU libtool).
+        run: |
+          apt-get update -o Acquire::Retries=2 -o Acquire::http::Timeout=30
+          apt-get install -y clang lld llvm file
+          test ! -e /usr/bin/libtool
+          ln -s "$(find /usr/lib/llvm-*/bin -name llvm-libtool-darwin -type f | sort -V | tail -n 1)" /usr/bin/libtool
+          test -x /usr/bin/libtool
       - name: Build Debug
-        run: |
-          cargo zigbuild --locked --package sl \
-            --target aarch64-apple-darwin --target x86_64-apple-darwin
+        run: cargo zigbuild --locked --package sl --target aarch64-apple-darwin
       - name: Build Release
-        run: |
-          cargo zigbuild --locked --package sl --release \
-            --target aarch64-apple-darwin --target x86_64-apple-darwin
+        run: cargo zigbuild --locked --package sl --release --target aarch64-apple-darwin
+      - name: Check macOS binary
+        run: file target/aarch64-apple-darwin/release/sl | grep 'Mach-O 64-bit arm64 executable'

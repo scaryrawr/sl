@@ -1,5 +1,5 @@
 .git
 **/node_modules
 target
-libraries/websl/pkg
+libraries/websl-blood/pkg
 apps/page/lib

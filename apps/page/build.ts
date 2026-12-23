@@ -14,13 +14,19 @@
  *
  * @module build
  */
-import { copyFile, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { writeHomePage } from './prerender';
 
 const root = path.dirname(new URL(import.meta.url).pathname);
 const libDir = path.join(root, 'lib');
+
+await mkdir(libDir, { recursive: true });
+
+for (const file of await readdir(libDir)) {
+  if (file.endsWith('.wasm')) await unlink(path.join(libDir, file));
+}
 
 // Step 1: Build the main entry points (home.tsx and embed.tsx)
 // This generates the WASM file with a content hash

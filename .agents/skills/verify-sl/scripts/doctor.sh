@@ -19,8 +19,8 @@ for tool in asciinema python3 bun uv; do
 done
 [ -d "$repo_root/apps/page/lib" ] && report "web page built (apps/page/lib)" ok \
   || report "web page not built -> bun run build:page" fail
-[ -d "$repo_root/libraries/websl/pkg" ] && report "websl pkg built" ok \
-  || report "websl pkg missing -> bun run build:websl (needs ~/.cargo/bin first on PATH when Homebrew rustc also exists)" fail
+[ -d "$repo_root/libraries/websl-blood/pkg" ] && report "websl-blood pkg built" ok \
+  || report "websl-blood pkg missing -> bun run build:websl" fail
 if [ -n "${PLAYWRIGHT_PORT:-4173}" ] && curl -sf -o /dev/null --max-time 2 "http://127.0.0.1:${PLAYWRIGHT_PORT:-4173}/sl/"; then
   report "verification server already answering on ${PLAYWRIGHT_PORT:-4173} (not started by you: do not kill it)" ok
 else

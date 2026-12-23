@@ -99,8 +99,8 @@ if [ "$surface" = "web" ] || [ "$surface" = "all" ]; then
   command -v bun >/dev/null && report "bun installed" ok || report "bun missing" fail
   [ -d "$repo_root/apps/page/lib" ] && report "page production build present" ok \
     || report "page build missing -> bun run build:page" fail
-  [ -d "$repo_root/libraries/websl/pkg" ] && report "websl package present" ok \
-    || report "websl package missing -> bun run build:websl" fail
+  [ -d "$repo_root/libraries/websl-blood/pkg" ] && report "websl-blood package present" ok \
+    || report "websl-blood package missing -> bun run build:websl" fail
   if (cd "$repo_root/apps/page" && bun -e 'await import("playwright")' >/dev/null 2>&1); then
     report "Playwright package present" ok
   else

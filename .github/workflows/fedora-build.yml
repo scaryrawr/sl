@@ -20,8 +20,13 @@ jobs:
         with:
           configFile: .devcontainer/devcontainer.json
           runCmd: |
-            # Keep RPM binaries linked against Fedora, not the Nix development environment.
+            set -eu
+            # Keep RPM binaries linked against Fedora, not the Nix development
+            # environment. The spec bundles the pinned Blood toolchain and uses the
+            # native clang from its BuildRequires, so this exercises the same spec a
+            # clean Copr chroot would. Stripping PATH keeps cargo/rustc native.
             export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+            unset BLOOD BLOOD_CC BLOOD_AR BLOOD_STD_STORE
             mkdir ~/rpkg-build
             rpkg install --outdir ~/rpkg-build
             if grep -aFq /nix/store/ ~/rpkg-build/sl*/BUILDROOT/usr/bin/sl; then
