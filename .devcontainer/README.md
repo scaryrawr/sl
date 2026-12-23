@@ -34,7 +34,12 @@ rebuild the container to refresh its toolchain.
 For manual RPM builds, use Fedora's toolchain:
 
 ```sh
-env PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin rpkg install --outdir ~/rpkg-build
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+unset BLOOD BLOOD_CC BLOOD_AR BLOOD_STD_STORE
+mkdir -p ~/rpkg-build
+rpkg spec --outdir ~/rpkg-build
+spectool -g -C ~/rpkg-build ~/rpkg-build/sl.spec
+rpkg install --outdir ~/rpkg-build
 ```
 
 ## VSCode Extensions

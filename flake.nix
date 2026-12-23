@@ -81,11 +81,35 @@
                 ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
                   cp -R source/std-store $out/std-store
                 ''}
+                ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+                  # Native links need Nix's CRT/include paths, but cross-target IR
+                  # compilation must not inherit Linux-only hardening flags.
+                  cat > "$out/bin/blood-clang" <<'CLANG_EOF'
+                  #!${pkgs.runtimeShell}
+                  target="${pkgs.stdenv.hostPlatform.config}"
+                  previous=
+                  for arg in "$@"; do
+                    if [ "$previous" = --target ] || [ "$previous" = -target ]; then
+                      target="$arg"
+                    fi
+                    case "$arg" in
+                      --target=*|-target=*) target="''${arg#*=}" ;;
+                    esac
+                    previous="$arg"
+                  done
+                  if [ "$target" = "${pkgs.stdenv.hostPlatform.config}" ]; then
+                    exec "${pkgs.llvmPackages.clang}/bin/clang" "$@"
+                  else
+                    exec "${pkgs.llvmPackages.clang.cc}/bin/clang" "$@"
+                  fi
+                  CLANG_EOF
+                  chmod +x "$out/bin/blood-clang"
+                ''}
                 cat > $out/bin/blood <<EOF
                 #!${pkgs.runtimeShell}
                 export BLOOD_STD_STORE="$out/std-store"
                 ${pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
-                  export BLOOD_CC="${pkgs.llvmPackages.clang}/bin/clang"
+                  export BLOOD_CC="$out/bin/blood-clang"
                   export BLOOD_LIBLLVM="${pkgs.llvmPackages.llvm.lib}/lib/libLLVM.so"
                   export BLOOD_LLVM_BIN="${pkgs.llvmPackages.lld}/bin"
                 ''}
@@ -101,11 +125,14 @@
                 cp -R ${bloodSource}/. "$TMPDIR/blood-source/"
                 chmod -R u+w "$TMPDIR/blood-source"
                 export HOME="$TMPDIR/blood-home"
-                export BLOOD_CC="${pkgs.llvmPackages.clang}/bin/clang"
+                export BLOOD_CC="$out/bin/blood-clang"
                 export BLOOD_LIBLLVM="${pkgs.llvmPackages.llvm.lib}/lib/libLLVM.so"
                 export BLOOD_LLVM_BIN="${pkgs.llvmPackages.lld}/bin"
                 "$BLOOD_CC" --version
                 "$BLOOD_CC" -print-prog-name=ld.lld
+                "$BLOOD_CC" -print-prog-name=ld.lld-23
+                "$BLOOD_CC" -print-prog-name=ld.lld-21
+                stat -Lc '%s %i %Y %Z %n' "$BLOOD_CC" "$BLOOD_LIBLLVM" "$BLOOD_LLVM_BIN/ld.lld"
                 printf '%s\n' 'int main(void) { return 0; }' | \
                   "$BLOOD_CC" -x c - -o "$TMPDIR/clang-smoke"
                 "$TMPDIR/clang-smoke"
