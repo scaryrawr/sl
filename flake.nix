@@ -88,17 +88,32 @@
                   #!${pkgs.runtimeShell}
                   target="${pkgs.stdenv.hostPlatform.config}"
                   previous=
+                  compile_only=no
+                  linker_query=no
                   for arg in "$@"; do
                     if [ "$previous" = --target ] || [ "$previous" = -target ]; then
                       target="$arg"
                     fi
                     case "$arg" in
                       --target=*|-target=*) target="''${arg#*=}" ;;
+                      -c|-S|-E|-fsyntax-only) compile_only=yes ;;
+                      -print-prog-name=ld|-print-prog-name=ld.lld|-print-prog-name=ld.lld-*) linker_query=yes ;;
                     esac
                     previous="$arg"
                   done
                   if [ "$target" = "${pkgs.stdenv.hostPlatform.config}" ]; then
-                    exec "${pkgs.llvmPackages.clang}/bin/clang" "$@"
+                    # Blood probes versioned linker names even when they came
+                    # from a host /usr/bin outside PATH. Report the linker this
+                    # driver actually uses, consistently with --ld-path below.
+                    if [ "$linker_query" = yes ]; then
+                      printf '%s\n' '${pkgs.llvmPackages.lld}/bin/ld.lld'
+                      exit 0
+                    fi
+                    if [ "$compile_only" = yes ]; then
+                      exec "${pkgs.llvmPackages.clang}/bin/clang" "$@"
+                    fi
+                    exec "${pkgs.llvmPackages.clang}/bin/clang" \
+                      --ld-path='${pkgs.llvmPackages.lld}/bin/ld.lld' "$@"
                   else
                     exec "${pkgs.llvmPackages.clang.cc}/bin/clang" "$@"
                   fi
