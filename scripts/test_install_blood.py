@@ -28,9 +28,9 @@ class InstallBloodTests(unittest.TestCase):
         script.write_text(f"#!/bin/sh\nset -eu\n{text}\n")
         script.chmod(0o755)
 
-    def run_installer(self):
+    def run_installer(self, destination=None):
         return subprocess.run(
-            ["bash", str(INSTALLER), str(self.dest)],
+            ["bash", str(INSTALLER), str(self.dest if destination is None else destination)],
             env=self.env,
             capture_output=True,
             text=True,
@@ -91,6 +91,16 @@ class InstallBloodTests(unittest.TestCase):
         self.tool("curl", 'while [ "$1" != "-o" ]; do shift; done; printf corrupt > "$2"')
         result = self.run_installer()
         self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.dest.exists())
+        self.assertEqual(list(self.root.glob("blood.*")), [])
+
+    def test_trailing_slashes_reach_downloader_and_cleanup_staging(self):
+        self.tool("uname", 'case "$1" in -s) echo Linux;; -m) echo aarch64;; esac')
+        invoked = self.root / "download-attempted"
+        self.tool("curl", f'touch "{invoked}"; exit 22')
+        result = self.run_installer(f"{self.dest}///")
+        self.assertEqual(result.returncode, 22, result.stderr)
+        self.assertTrue(invoked.exists())
         self.assertFalse(self.dest.exists())
         self.assertEqual(list(self.root.glob("blood.*")), [])
 

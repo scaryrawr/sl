@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { Display, Train } from './websl';
+import { Display, Train } from '../src/websl';
 
 type Draw = [number, number, string];
 

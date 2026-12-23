@@ -9,6 +9,9 @@ set -euo pipefail
 
 blood_version=0.0.19
 dest="${1:-${BLOOD_INSTALL_DIR:-$HOME/.local/blood}}"
+while [[ "$dest" != / && "$dest" == */ ]]; do
+  dest="${dest%/}"
+done
 
 matches_version() {
   local version

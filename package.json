@@ -43,7 +43,7 @@
     "test:libsl": "cargo test --manifest-path libraries/libsl-blood/Cargo.toml",
     "test:page": "bun run --cwd apps/page test",
     "test:page:e2e": "bun run --cwd apps/page test:e2e",
-    "test:websl": "bun run build:websl && bun test ./apps/page/src/websl.test.ts",
+    "test:websl": "bun run build:websl && bun test ./apps/page/tests/websl.test.ts",
     "typecheck": "bun run typecheck:page",
     "typecheck:page": "bun run --cwd apps/page typecheck"
   },
